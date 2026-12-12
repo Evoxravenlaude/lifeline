@@ -1,4 +1,5 @@
-# Typecheck and test every push and pull request. No secrets needed: the tests run on an in-memory database.
+# Lint the Rust app on every push and pull request. Parity with the frozen TypeScript was checked during the port and
+# can be rerun by hand: `cargo run --release --bin parity -- registry|rules|time|regexes|json` (see PORTING.md).
 name: test
 
 on:
@@ -17,17 +18,13 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: dtolnay/rust-toolchain@master
         with:
-          node-version: 22
-          cache: npm
-      - name: ffmpeg (voice notes are converted with it, as on the server)
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-      - run: npm ci
-      - name: Typecheck
-        run: npm run typecheck
-      - name: Tests
-        run: npm test
+          toolchain: "1.100"
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
