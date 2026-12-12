@@ -34,7 +34,7 @@ pub enum ModelResult {
 
 /// The person this message is about, shared by everything handling it: what one part learns about them (the tier it
 /// thought with, an open question) the next part sees, as the TypeScript did by changing the one `user` object.
-pub(crate) type LiveUser = Arc<std::sync::Mutex<User>>;
+pub(crate) use crate::policy::types::LiveUser;
 pub(crate) fn live_user(u: &User) -> LiveUser { Arc::new(std::sync::Mutex::new(u.clone())) }
 pub(crate) fn snapshot(live: &LiveUser) -> User { live.lock().unwrap_or_else(|e| e.into_inner()).clone() }
 pub(crate) fn store(live: &LiveUser, u: User) { *live.lock().unwrap_or_else(|e| e.into_inner()) = u; }

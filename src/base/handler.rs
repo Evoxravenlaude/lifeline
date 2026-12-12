@@ -170,7 +170,20 @@ impl Handling {
     fn ctx(&self) -> Ctx {
         let mut c = self.base.clone();
         c.user = self.user();
+        c.live = Some(self.live.clone());
         c
+    }
+    /// After an action: the person's prefs as the database now has them. Actions save prefs key by key, where the
+    /// TypeScript also changed the one shared `user` object; reading them back gives the next step, and the
+    /// whole-prefs write in `setThread`, what that object would have held.
+    async fn sync_prefs(&self) -> Result<()> {
+        let id = self.live.lock().unwrap_or_else(|e| e.into_inner()).id;
+        if let Some(r) = self.db.one("SELECT prefs FROM users WHERE id=$1", params![id]).await?
+            && let Value::Object(p) = r.json("prefs")
+        {
+            self.live.lock().unwrap_or_else(|e| e.into_inner()).prefs = p;
+        }
+        Ok(())
     }
     /// `setThread(db, user, thread)`: the change is made to the person here too, as TypeScript did.
     async fn set_thread(&self, thread: Option<&Thread>) -> Result<()> {
@@ -191,6 +204,7 @@ impl Handling {
     /// Propose, and if the action asks a question, remember it.
     async fn decide(&self, ctx: &Ctx, action: &str, args: Value) -> Result<Reply> {
         let d = propose(ctx, action, args).await?;
+        self.sync_prefs().await?;
         if let Decision::Ask { reply, thread } = &d {
             self.set_thread(Some(thread)).await?;
             return Ok(Reply::text(reply.clone()));
@@ -415,6 +429,7 @@ async fn answer_message(db: &Db, user: &User, text: &str, opts: MsgOpts) -> Resu
                     h.set_thread(None).await?;
                 }
                 let d = propose(&h.ctx(), &action, Value::Object(args)).await?;
+                h.sync_prefs().await?;
                 match &d {
                     Decision::Ran { .. } => Ok(StepResult { stop: false, reply: to_step(render_decision(&d), Some(action.clone())), changed: !looks_only(&action) }),
                     Decision::Ask { reply, thread } => {

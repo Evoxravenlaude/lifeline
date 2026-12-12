@@ -82,6 +82,10 @@ pub type Tier = u8;
 
 pub type StepFn = Arc<dyn Fn(String) -> BoxFuture<'static, ()> + Send + Sync>;
 pub type DraftFn = Arc<dyn Fn(String) + Send + Sync>;
+/// The handler's own copy of the person for one message, shared by every step of it. TypeScript passed one `User`
+/// object through the whole turn, so a change made in one place (`ctx.user.prefs = ...`) was seen by the next, and
+/// by `setThread`, which writes all of prefs back.
+pub type LiveUser = Arc<std::sync::Mutex<User>>;
 
 /// What an action runs with. Cheap to clone (the database handle and callbacks are shared).
 #[derive(Clone)]
@@ -103,11 +107,20 @@ pub struct Ctx {
     pub draft: Option<DraftFn>,
     /// Set when the person pressed Stop on a streaming answer.
     pub stop: Option<CancellationToken>,
+    /// The handler's live copy of the person, when the action runs inside a message (see [`LiveUser`]).
+    pub live: Option<LiveUser>,
 }
 
 impl Ctx {
     pub fn new(db: Db, user: User, now: DateTime<Utc>) -> Ctx {
-        Ctx { db, user, now, source_message: None, skip_ask: false, thread: None, progress: None, note: None, draft: None, stop: None }
+        Ctx { db, user, now, source_message: None, skip_ask: false, thread: None, progress: None, note: None, draft: None, stop: None, live: None }
+    }
+    /// `ctx.user.x = ...` in the TypeScript: the change reaches the rest of this message (and the prefs `setThread`
+    /// writes back). `ctx.user` itself is this action's snapshot and is left as it is.
+    pub fn update_user(&self, f: impl FnOnce(&mut User)) {
+        if let Some(live) = &self.live {
+            f(&mut live.lock().unwrap_or_else(|e| e.into_inner()));
+        }
     }
     pub fn with_source(mut self, s: impl Into<String>) -> Ctx {
         self.source_message = Some(s.into());

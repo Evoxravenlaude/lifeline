@@ -16,8 +16,6 @@ use crate::intent::loose::parse_loose;
 use crate::intent::rules::parse_by_rules;
 use crate::modules::life::yours;
 use crate::prelude::*;
-use std::collections::HashMap;
-use std::sync::{LazyLock, RwLock};
 
 /* =====================================================================
  * 6. Remembrance
@@ -106,17 +104,10 @@ async fn set_notify(db: &Db, user: &User, r: &Rem, on: bool, now: DateTime<Utc>)
  * 9. Time capsule
  * ===================================================================== */
 
-/// What the birthday answer to a capsule question set on the in-memory user (TypeScript wrote `ctx.user.prefs`
-/// directly in fill, which can't mutate here), so the very next look sees it before the database write lands.
-static BIRTHDAYS: LazyLock<RwLock<HashMap<i64, (i64, i64)>>> = LazyLock::new(Default::default);
-
 /// The person's own birthday, if they told me ("my birthday is 3 May") or keep it in their dates.
 async fn own_birthday(db: &Db, user: &User) -> Result<Option<(i64, i64)>> {
     if let Some(b) = wb(user).get("birthday").filter(|b| truthy(&b["month"]) && truthy(&b["day"])) {
         return Ok(Some((b["month"].as_f64().unwrap_or(0.0) as i64, b["day"].as_f64().unwrap_or(0.0) as i64)));
-    }
-    if let Some(b) = BIRTHDAYS.read().unwrap_or_else(|e| e.into_inner()).get(&user.id) {
-        return Ok(Some(*b));
     }
     let r = db.one(r"SELECT extract(month from on_date)::int AS m, extract(day from on_date)::int AS d FROM dates WHERE user_id=$1 AND label ~* '^(my )?(own )?(birthday|bday)$' ORDER BY id DESC LIMIT 1", params![user.id]).await?;
     Ok(r.map(|r| (r.int("m"), r.int("d"))))
@@ -353,7 +344,10 @@ pub fn register() {
                 let d = day_month(answer, &ctx.user, ctx.now)?;
                 let mut next = wb(&ctx.user);
                 next.insert("birthday".into(), json!({ "month": d.month, "day": d.day }));
-                BIRTHDAYS.write().unwrap_or_else(|e| e.into_inner()).insert(ctx.user.id, (d.month as i64, d.day as i64));
+                // ctx.user.prefs = prefs: the thread write that follows keeps it, and so does the run
+                ctx.update_user(|u| {
+                    u.prefs.insert("wb".into(), Value::Object(next.clone()));
+                });
                 let db = ctx.db.clone();
                 let id = ctx.user.id;
                 tokio::spawn(async move {
