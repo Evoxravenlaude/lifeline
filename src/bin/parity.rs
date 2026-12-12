@@ -6,6 +6,8 @@
 //!   cargo run --bin parity -- rules --builtin                                intent/rules.ts's own RULES (no plugins)
 //!   cargo run --bin parity -- rules                                          the whole chain (after the merge)
 //!   cargo run --bin parity -- time                                           core/time.ts across zones and DST
+//!   cargo run --bin parity -- transcript parity/scripts/x.json out.json       conversations through the handler
+//!                                                    (needs DATABASE_URL; compare with parity/compare-transcript.mjs)
 //! Options: --max N (differences to print, default 40), --fixtures DIR (default parity/fixtures)
 
 use lifeline::base::plugins::{self, Intent};
@@ -37,8 +39,9 @@ fn main() {
         "rules" => rules(&o),
         "time" => time(&o),
         "regexes" => regexes(&o),
+        "transcript" => transcript(&args),
         _ => {
-            eprintln!("usage: parity registry|rules|time [--module src/...ts] [--builtin] [--max N]");
+            eprintln!("usage: parity registry|rules|time|regexes [--module src/...ts] [--builtin] [--max N] | transcript SCRIPT OUT");
             std::process::exit(2);
         }
     };
@@ -377,4 +380,64 @@ fn regexes(o: &Opts) -> usize {
         }
     }
     rep.done()
+}
+
+// ---------------------------------------------------------------- end to end: conversations through the handler
+
+/// The Rust side of lifeline-ts/parity/transcript.mts: same script format, same output shape.
+fn transcript(args: &[String]) -> usize {
+    let (Some(script), Some(out)) = (args.get(1), args.get(2)) else {
+        eprintln!("usage: parity transcript SCRIPT OUT   (DATABASE_URL must point at a fresh database)");
+        return 1;
+    };
+    let script: Value = serde_json::from_str(&std::fs::read_to_string(script).expect("script")).expect("script json");
+    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+    match rt.block_on(run_transcript(script)) {
+        Ok(v) => {
+            std::fs::write(out, v.to_string()).expect("write out");
+            0
+        }
+        Err(e) => {
+            println!("✗ transcript failed: {e:#}");
+            1
+        }
+    }
+}
+
+async fn run_transcript(script: Value) -> anyhow::Result<Value> {
+    use lifeline::base::handler::{ensure_user, get_user_by_id, handle_callback, handle_message, EnsureOpts, MsgOpts};
+    use lifeline::policy::types::Channel;
+    lifeline::boot::register_all();
+    let db = lifeline::base::db::get_db().await?;
+    let mut now = lifeline::js::parse_js_date(script["start"].as_str().unwrap()).unwrap();
+    let step = chrono::Duration::seconds(script["stepSec"].as_i64().unwrap());
+    let tz = script["tz"].as_str().unwrap();
+    let mut sessions = vec![];
+    for s in script["sessions"].as_array().unwrap() {
+        let name = s["user"].as_str().unwrap();
+        let first = ensure_user(&db, Channel::Web, &format!("parity-{name}"), Some(s["name"].as_str().unwrap_or(name)), EnsureOpts { prefs: None, email: None }).await?;
+        db.exec("UPDATE users SET tz=$2 WHERE id=$1", lifeline::params![first.id, tz]).await?;
+        let mut turns = vec![];
+        for turn in s["turns"].as_array().unwrap() {
+            let user = get_user_by_id(&db, first.id).await?.expect("user");
+            let r = match turn.get("button").and_then(Value::as_str) {
+                Some(data) => handle_callback(&db, &user, data, now).await,
+                None => handle_message(&db, &user, turn.as_str().unwrap(), MsgOpts { now: Some(now), ..MsgOpts::new(Channel::Web) }).await,
+            };
+            turns.push(match r {
+                Ok(reply) => json!({ "turn": turn, "reply": reply }),
+                Err(e) => json!({ "turn": turn, "error": e.to_string() }),
+            });
+            now += step;
+        }
+        sessions.push(json!({ "user": name, "turns": turns }));
+    }
+    let tables = db.query("SELECT table_name AS t FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE' ORDER BY 1", lifeline::params![]).await?;
+    let mut dump = serde_json::Map::new();
+    for t in tables {
+        let name = t.string("t");
+        let rows = db.query(&format!("SELECT * FROM \"{name}\" ORDER BY 1"), lifeline::params![]).await?;
+        dump.insert(name, Value::Array(rows.iter().map(|r| r.to_json()).collect()));
+    }
+    Ok(json!({ "sessions": sessions, "db": dump }))
 }
