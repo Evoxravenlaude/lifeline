@@ -1799,22 +1799,26 @@ dependencies = [
  "croner",
  "deadpool-postgres",
  "fancy-regex",
+ "flate2",
  "futures",
  "hex",
  "hmac 0.12.1",
  "jsonwebtoken",
  "lettre",
+ "pdf-writer",
  "rand 0.9.5",
  "regex",
  "reqwest",
  "resvg",
  "rust_decimal",
  "rustls",
+ "rustybuzz",
  "scraper",
  "serde",
  "serde_json",
  "sha1",
  "sha2 0.10.9",
+ "subsetter",
  "thiserror",
  "tokio",
  "tokio-postgres",
@@ -1825,6 +1829,7 @@ dependencies = [
  "tower-http 0.7.1",
  "tracing",
  "tracing-subscriber",
+ "ttf-parser",
  "url",
  "urlencoding",
  "webpki-roots 1.0.12",
@@ -2155,6 +2160,18 @@ dependencies = [
  "redox_syscall",
  "smallvec",
  "windows-link 0.2.1",
+]
+
+[[package]]
+name = "pdf-writer"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f5e456864a7a304047bff84977dc6fb162bd956475d40ba50b2dcecaada7f753"
+dependencies = [
+ "bitflags 2.13.2",
+ "itoa",
+ "memchr",
+ "ryu",
 ]
 
 [[package]]
@@ -3296,6 +3313,15 @@ dependencies = [
  "unicode-bidi",
  "unicode-normalization",
  "unicode-properties",
+]
+
+[[package]]
+name = "subsetter"
+version = "0.2.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "38803281d1c23166c5ebcb455439a5d2afe711cc909cf88af72448c297756ad6"
+dependencies = [
+ "rustc-hash",
 ]
 
 [[package]]
