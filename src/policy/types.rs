@@ -258,7 +258,10 @@ impl ActionResult {
 pub type RunFn = Arc<dyn Fn(Value, Ctx) -> BoxFuture<'static, Result<ActionResult>> + Send + Sync>;
 pub type UndoFn = Arc<dyn Fn(Value, Ctx) -> BoxFuture<'static, Result<String>> + Send + Sync>;
 pub type GateFn = Arc<dyn Fn(Value, Ctx) -> BoxFuture<'static, Result<Option<ActionResult>>> + Send + Sync>;
-pub type NeedsFn = Arc<dyn Fn(Value, Ctx) -> BoxFuture<'static, Result<Option<Ask>>> + Send + Sync>;
+/// (args, ctx) → the arguments as the hook leaves them, and its question if one is still missing. TypeScript `needs`
+/// may write into `args` (filling defaults, pinning what the echo shows); the engine carries the returned arguments on
+/// to the thread, the echo, the pending row, the audit and the run, as the mutated object travelled there in the TS.
+pub type NeedsFn = Arc<dyn Fn(Value, Ctx) -> BoxFuture<'static, Result<(Value, Option<Ask>)>> + Send + Sync>;
 pub type EchoFn = Arc<dyn Fn(&Value, &Ctx) -> String + Send + Sync>;
 /// (need, answer, args, ctx) → the missing arguments to merge in, or None if the answer doesn't fit.
 pub type FillFn = Arc<dyn Fn(&str, &str, &Value, &Ctx) -> Option<Map<String, Value>> + Send + Sync>;
@@ -332,10 +335,23 @@ impl Action {
         self.gate = Some(Arc::new(move |a, c| Box::pin(f(a, c))));
         self
     }
+    /// A `needs` that only reads its arguments.
     pub fn needs<F, Fut>(mut self, f: F) -> Self
     where
         F: Fn(Value, Ctx) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<Option<Ask>>> + Send + 'static,
+    {
+        self.needs = Some(Arc::new(move |a: Value, c| {
+            let ask = f(a.clone(), c);
+            Box::pin(async move { Ok((a, ask.await?)) })
+        }));
+        self
+    }
+    /// A `needs` that writes into its arguments, as `args.x = ...` did in the TypeScript: return them as left.
+    pub fn needs_mut<F, Fut>(mut self, f: F) -> Self
+    where
+        F: Fn(Value, Ctx) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<(Value, Option<Ask>)>> + Send + 'static,
     {
         self.needs = Some(Arc::new(move |a, c| Box::pin(f(a, c))));
         self

@@ -69,21 +69,25 @@ pub async fn propose(ctx: &Ctx, action_name: &str, raw_args: Value) -> Result<De
         return Ok(Decision::Ran { reply: stop.reply, undo_id: None, extra: Some(att) });
     }
 
+    let mut args = args;
     if let Some(needs) = &action.needs
         && !ctx.skip_ask
-        && let Some(ask) = needs(args.clone(), ctx.clone()).await?
     {
-        let thread = Thread {
-            action: action_name.to_string(),
-            args: match &args {
-                Value::Object(m) => m.clone(),
-                _ => Map::new(),
-            },
-            need: ask.need,
-            question: ask.question.clone(),
-            asked_at: ctx.now.timestamp_millis(),
-        };
-        return Ok(Decision::Ask { reply: ask.question, thread });
+        let (settled, ask) = needs(args.clone(), ctx.clone()).await?;
+        args = settled;
+        if let Some(ask) = ask {
+            let thread = Thread {
+                action: action_name.to_string(),
+                args: match &args {
+                    Value::Object(m) => m.clone(),
+                    _ => Map::new(),
+                },
+                need: ask.need,
+                question: ask.question.clone(),
+                asked_at: ctx.now.timestamp_millis(),
+            };
+            return Ok(Decision::Ask { reply: ask.question, thread });
+        }
     }
 
     if action.tier == 3 {

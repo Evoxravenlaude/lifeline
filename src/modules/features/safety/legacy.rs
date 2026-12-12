@@ -156,12 +156,11 @@ fn legacy_add() -> Action {
         })
 }
 
-/// The TypeScript kept the echo (and the item ids the yes covers) on the args object itself, in a WeakMap and in
-/// `args.ids`. The Rust `needs` can't change its arguments, so both are kept here, per person, with the arguments
-/// they were built for, until the run uses them.
+/// The echo `needs` built for these exact arguments (the TypeScript's WeakMap keyed by the args object). It's read
+/// once, by the echo that follows in the same propose; a resumed thread skips `needs` and gets the plain echo, as in
+/// the TS. The item ids the yes covers travel in `args.ids` itself.
 struct Shown {
     args: Value,
-    ids: Vec<i64>,
     echo: String,
 }
 static ECHOES: LazyLock<Mutex<HashMap<i64, Shown>>> = LazyLock::new(Default::default);
@@ -197,19 +196,21 @@ fn days_arg(args: &Value) -> Option<f64> {
 
 fn legacy_on() -> Action {
     Action::new("legacy.on", 2, r#"Turn on the person's 'if something happens to me' plan with an inactivity window in days (at least 14). Shows exactly who receives what before the yes."#, r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"days":{"type":"integer","minimum":1,"maximum":365},"ids":{"type":"array","items":{"type":"number"}}}}"#)
-        .needs(|args, ctx| async move {
+        .needs_mut(|mut args, ctx| async move {
             let list = items(&ctx.db, ctx.user.id).await?;
             if list.is_empty() {
-                return Ok(Some(Ask::new("message", "There's nothing in your legacy plan yet. Who is the first message for, and what does it say? Like \"legacy message for ada@example.com: ...\".")));
+                return Ok((args, Some(Ask::new("message", "There's nothing in your legacy plan yet. Who is the first message for, and what does it say? Like \"legacy message for ada@example.com: ...\"."))));
             }
             if days_arg(&args).is_some_and(|d| d < MIN_DAYS as f64) {
-                return Ok(Some(Ask::new("days", format!("The shortest window is {MIN_DAYS} days, so a holiday or a hard week never sets it off. How many days?"))));
+                return Ok((args, Some(Ask::new("days", format!("The shortest window is {MIN_DAYS} days, so a holiday or a hard week never sets it off. How many days?")))));
             }
             // The yes covers exactly what was shown: these items, this window. Kept with the pending action.
-            let ids: Vec<i64> = list.iter().map(|i| i.id).collect();
+            if let Value::Object(m) = &mut args {
+                m.insert("ids".into(), json!(list.iter().map(|i| i.id).collect::<Vec<_>>()));
+            }
             let echo = on_echo(&ctx.db, &ctx.user, days_arg(&args).unwrap_or(30.0)).await?.unwrap_or_default();
-            ECHOES.lock().unwrap_or_else(|e| e.into_inner()).insert(ctx.user.id, Shown { args: args.clone(), ids, echo });
-            Ok(None)
+            ECHOES.lock().unwrap_or_else(|e| e.into_inner()).insert(ctx.user.id, Shown { args: args.clone(), echo });
+            Ok((args, None))
         })
         .fill(|need, answer, _args, _ctx| {
             if need != "days" {
@@ -219,9 +220,9 @@ fn legacy_on() -> Action {
             if n >= MIN_DAYS as f64 { Some(obj! { "days" => num(n) }) } else { None }
         })
         .echo(|a, ctx| {
-            let shown = ECHOES.lock().unwrap_or_else(|e| e.into_inner());
-            match shown.get(&ctx.user.id) {
-                Some(s) if &s.args == a => s.echo.clone(),
+            let mut shown = ECHOES.lock().unwrap_or_else(|e| e.into_inner());
+            match shown.remove(&ctx.user.id) {
+                Some(s) if &s.args == a => s.echo,
                 _ => format!("This turns on your legacy plan with a {}-day window. Say \"legacy status\" first to see who gets what.", js_num_str(days_arg(a).unwrap_or(30.0))),
             }
         })
@@ -231,16 +232,9 @@ fn legacy_on() -> Action {
             if list.is_empty() {
                 return Ok(ActionResult::reply("There's nothing in your legacy plan to send, so I haven't turned it on."));
             }
-            let shown = {
-                let mut g = ECHOES.lock().unwrap_or_else(|e| e.into_inner());
-                match g.get(&ctx.user.id) {
-                    Some(s) if s.args == args => g.remove(&ctx.user.id).map(|s| s.ids),
-                    _ => None,
-                }
-            };
             let ids: Value = match args.get("ids") {
                 Some(v) if !v.is_null() => v.clone(),
-                _ => json!(shown.unwrap_or_else(|| list.iter().map(|i| i.id).collect())),
+                _ => json!(list.iter().map(|i| i.id).collect::<Vec<_>>()),
             };
             ctx.db.query("UPDATE safety_legacy_items SET confirmed=true WHERE user_id=$1 AND sent_at IS NULL AND id = ANY($2::int[])", params![ctx.user.id, ids]).await?;
             ctx.db

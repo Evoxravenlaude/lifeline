@@ -12,7 +12,7 @@ use super::common::{
 use crate::base::email::{can_email, send_email, EmailOpts};
 use crate::base::plugins::{add_capability, add_cues, add_examples, add_rules, add_schema, ButtonReply};
 use crate::prelude::*;
-use std::sync::{LazyLock, Mutex};
+use std::sync::LazyLock;
 
 #[derive(Debug, Clone)]
 struct Iou { id: i64, who: String, direction: String, amount: String, paid: String, currency: String, note: Option<String>, due: Option<String> }
@@ -517,27 +517,6 @@ fn inv_chase() -> Action {
         })
 }
 
-/// What `invoice.send`'s `needs` settled for an exact set of arguments (TypeScript wrote these back into `args`, so
-/// the echo, the pending row and the run all saw them). Keyed by user and the arguments as the engine passed them.
-static SETTLED: LazyLock<Mutex<Vec<(String, Map<String, Value>)>>> = LazyLock::new(Default::default);
-fn settled_key(user: &User, args: &Value) -> String {
-    let mut kv: Vec<(String, String)> = args.as_object().map(|m| m.iter().map(|(k, v)| (k.clone(), v.to_string())).collect()).unwrap_or_default();
-    kv.sort();
-    format!("{}:{}", user.id, serde_json::to_string(&kv).unwrap_or_default())
-}
-fn settled_get(user: &User, args: &Value) -> Option<Map<String, Value>> {
-    let key = settled_key(user, args);
-    SETTLED.lock().unwrap_or_else(|e| e.into_inner()).iter().rev().find(|(k, _)| *k == key).map(|(_, v)| v.clone())
-}
-fn settled_put(user: &User, args: &Value, filled: Map<String, Value>) {
-    let key = settled_key(user, args);
-    let mut g = SETTLED.lock().unwrap_or_else(|e| e.into_inner());
-    g.retain(|(k, _)| *k != key);
-    g.push((key, filled));
-    if g.len() > 64 {
-        g.remove(0);
-    }
-}
 /// The body of `invoice.send`'s `needs`: the arguments as it leaves them, and its question if it has one.
 async fn send_settle(args: &Value, ctx: &Ctx) -> Result<(Map<String, Value>, Option<Ask>)> {
     let mut a = args.as_object().cloned().unwrap_or_default();
@@ -582,10 +561,9 @@ async fn send_settle(args: &Value, ctx: &Ctx) -> Result<(Map<String, Value>, Opt
 fn inv_send() -> Action {
     Action::new("invoice.send", 2, r#"Email a payment reminder for a client's open invoice from lifeline, with the person's own verified address as reply-to. 'to' is the client's email if not already known; 'tier' gentle, firm or final. Always confirmed first."#, r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"client":{"type":"string","minLength":1},"to":{"type":"string","format":"email","pattern":"^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"},"tier":{"type":"string","enum":["gentle","firm","final"]},"subject":{"type":"string"},"body":{"type":"string"}},"required":["client"]}"#)
         // Everything the echo shows is settled here, so the yes is to exactly this email.
-        .needs(|args, ctx| async move {
+        .needs_mut(|args, ctx| async move {
             let (filled, ask) = send_settle(&args, &ctx).await?;
-            settled_put(&ctx.user, &args, filled);
-            Ok(ask)
+            Ok((Value::Object(filled), ask))
         })
         .fill(|need, answer, _args, _ctx| {
             if need == "to" {
@@ -597,16 +575,11 @@ fn inv_send() -> Action {
             }
             None
         })
-        .echo(|args, ctx| {
-            let a = settled_get(&ctx.user, args).unwrap_or_else(|| args.as_object().cloned().unwrap_or_default());
+        .echo(|a, _ctx| {
             let s = |k: &str| a.get(k).and_then(Value::as_str).unwrap_or("undefined").to_string();
             format!("This emails {} from lifeline, with replies going to you:\n\nSubject: {}\n\n{}", s("to"), s("subject"), s("body"))
         })
-        .run(|args, ctx| async move {
-            let a = match settled_get(&ctx.user, &args) {
-                Some(a) => a,
-                None => send_settle(&args, &ctx).await?.0,
-            };
+        .run(|a, ctx| async move {
             let s = |k: &str| a.get(k).and_then(Value::as_str).map(str::to_string);
             let me = verified_email(&ctx.db, &ctx.user).await?.filter(|s| !s.is_empty());
             let Some(me) = me.filter(|_| can_email()) else {
