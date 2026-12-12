@@ -571,8 +571,12 @@ fn expand_js_replacement(rep: &str, c: &Caps) -> String {
 }
 
 /// Rewrites JS regex syntax into fancy-regex syntax with the same meaning.
+/// The characters JS's `\s` matches, written for the inside of a Rust character class.
+const JS_SPACE: &str = r"\t\n\x0B\x0C\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}";
+
 pub fn translate_js_regex(source: &str, flags: &str) -> String {
     let dot_all = flags.contains('s');
+    let unicode = flags.contains('u') || flags.contains('v');
     let mut out = String::with_capacity(source.len() + 16);
     let mut inline = String::new();
     if flags.contains('i') { inline.push('i'); }
@@ -592,6 +596,24 @@ pub fn translate_js_regex(source: &str, flags: &str) -> String {
             match n {
                 'd' => out.push_str(if in_class { "0-9" } else { "[0-9]" }),
                 'D' => out.push_str("[^0-9]"),
+                // JS \s is its own fixed set (it has U+FEFF, Rust's has U+0085).
+                's' => {
+                    if in_class { out.push_str(JS_SPACE) } else { out.push_str(&format!("[{JS_SPACE}]")) }
+                }
+                'S' if !in_class => out.push_str(&format!("[^{JS_SPACE}]")),
+                // JS \b and \B are ASCII word boundaries (Rust's are Unicode); inside a class \b is backspace.
+                'b' if in_class => out.push_str("\\x{08}"),
+                'b' => out.push_str(r"(?:(?<![A-Za-z0-9_])(?=[A-Za-z0-9_])|(?<=[A-Za-z0-9_])(?![A-Za-z0-9_]))"),
+                'B' => out.push_str(r"(?:(?<=[A-Za-z0-9_])(?=[A-Za-z0-9_])|(?<![A-Za-z0-9_])(?![A-Za-z0-9_]))"),
+                // \p{...} is a Unicode property only with the u or v flag; without them JS reads \p as "p".
+                'p' | 'P' if unicode && i < chars.len() && chars[i] == '{' => {
+                    let end = chars[i..].iter().position(|&ch| ch == '}').map(|p| p + i).unwrap_or(chars.len() - 1);
+                    out.push('\\');
+                    out.push(n);
+                    out.extend(&chars[i..=end]);
+                    i = end + 1;
+                }
+                'p' | 'P' => out.push(n),
                 'w' => out.push_str(if in_class { "A-Za-z0-9_" } else { "[A-Za-z0-9_]" }),
                 'W' => out.push_str("[^A-Za-z0-9_]"),
                 'u' if i + 4 <= chars.len() && chars[i..i + 4].iter().all(|h| h.is_ascii_hexdigit()) => {
