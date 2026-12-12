@@ -1,0 +1,83 @@
+[package]
+name = "lifeline"
+version = "2.0.0"
+edition = "2024"
+rust-version = "1.90"
+description = "lifeline: a small circle's assistant on Telegram, the web, SMS, iMessage and email (Rust port of lifeline-ts)"
+publish = false
+default-run = "lifeline"
+
+[[bin]]
+name = "lifeline"
+path = "src/main.rs"
+
+# Dev tool: compares what the Rust port does with what the TypeScript did (parity/fixtures). Not shipped.
+[[bin]]
+name = "parity"
+path = "src/bin/parity.rs"
+
+[dependencies]
+# runtime
+tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+futures = "0.3"
+anyhow = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
+
+# data
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = "0.10"
+croner = "5"
+regex = "1"
+fancy-regex = "0.21"
+rust_decimal = { version = "1", features = ["db-tokio-postgres"] }
+
+# database (Postgres / Supabase through DATABASE_URL)
+tokio-postgres = { version = "0.7", features = ["with-serde_json-1", "with-chrono-0_4"] }
+deadpool-postgres = "0.15"
+tokio-postgres-rustls = "0.14"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
+webpki-roots = "1"
+
+# http client and server
+reqwest = { version = "0.13", features = ["json", "stream", "multipart", "gzip", "brotli", "deflate", "form", "query"] }
+axum = { version = "0.8", features = ["multipart", "macros"] }
+axum-extra = { version = "0.12", features = ["cookie"] }
+tower = "0.5"
+tower-http = { version = "0.7", features = ["fs", "cors", "limit", "set-header"] }
+tokio-tungstenite = { version = "0.28", features = ["rustls-tls-webpki-roots"] }
+url = "2"
+urlencoding = "2"
+
+# crypto and encodings
+base64 = "0.22"
+hex = "0.4"
+hmac = "0.12"
+sha1 = "0.10"
+sha2 = "0.10"
+rand = "0.9"
+jsonwebtoken = { version = "10", features = ["rust_crypto"] }
+
+# content
+lettre = { version = "0.11", default-features = false, features = ["builder", "hostname", "smtp-transport", "tokio1", "tokio1-rustls", "aws-lc-rs", "webpki-roots"] }
+scraper = "0.24"
+resvg = "0.45"
+bytes = "1"
+
+# ---- dependencies added by porting agents go below this line, one per line, with a trailing "# <agent>" comment ----
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 1
