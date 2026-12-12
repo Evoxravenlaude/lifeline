@@ -33,15 +33,23 @@ fn main() {
         max: val("--max").and_then(|v| v.parse().ok()).unwrap_or(40),
         dir: val("--fixtures").unwrap_or_else(|| "parity/fixtures".into()),
     };
-    std::panic::set_hook(Box::new(|_| {})); // unported stubs panic with todo!: counted, not printed
+    // unported stubs panic with todo!: counted, not printed. Any other panic is a bug and is shown.
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let msg = info.payload().downcast_ref::<String>().map(String::as_str).or_else(|| info.payload().downcast_ref::<&str>().copied()).unwrap_or("");
+        if !msg.starts_with("not yet implemented") {
+            default_hook(info);
+        }
+    }));
     let failures = match cmd.as_str() {
         "registry" => registry(&o),
         "rules" => rules(&o),
         "time" => time(&o),
         "regexes" => regexes(&o),
+        "json" => json_parse(&o),
         "transcript" => transcript(&args),
         _ => {
-            eprintln!("usage: parity registry|rules|time|regexes [--module src/...ts] [--builtin] [--max N] | transcript SCRIPT OUT");
+            eprintln!("usage: parity registry|rules|time|regexes|json [--module src/...ts] [--builtin] [--max N] | transcript SCRIPT OUT");
             std::process::exit(2);
         }
     };
@@ -378,6 +386,23 @@ fn regexes(o: &Opts) -> usize {
             let want = hits.contains(&(i as u64));
             rep.check(|| format!("rule #{i} /{src}/{flags} on {t:?}"), &json!(want), &json!(re.test(t)));
         }
+    }
+    rep.done()
+}
+
+/// js::json_parse against V8's JSON.parse (fixture from parity/json-cases.mjs): the same value, stringified with
+/// indent 2, or the same error message.
+fn json_parse(o: &Opts) -> usize {
+    let fx = load(o, "json.json");
+    let mut rep = Report::new("json", o.max);
+    for c in fx.as_array().unwrap() {
+        let input = c["input"].as_str().unwrap();
+        let want = if c["err"].is_string() { json!({ "err": c["err"] }) } else { json!({ "ok": c["ok"] }) };
+        let got = match lifeline::js::json_parse(input) {
+            Ok(v) => json!({ "ok": lifeline::modules::features::tech::shared::js_stringify(&v, 2) }),
+            Err(e) => json!({ "err": e }),
+        };
+        rep.check(|| format!("JSON.parse({input:?})"), &want, &got);
     }
     rep.done()
 }

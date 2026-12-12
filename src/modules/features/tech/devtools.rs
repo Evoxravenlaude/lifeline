@@ -493,11 +493,10 @@ pub fn run_tool(tool: &str, raw: Option<&str>, tz: &str, now: DateTime<Utc>) -> 
     match tool {
         "json" => {
             need("JSON")?;
-            match serde_json::from_str::<Value>(&input) {
+            match crate::js::json_parse(&input) {
                 Ok(v) => Ok(block(&js_stringify(&v, 2), "json")),
                 Err(e) => {
-                    let msg = if e.is_eof() { "Unexpected end of JSON input".to_string() } else { e.to_string() };
-                    let msg = js_re!(r"^JSON\.parse:\s*").replace(&msg, "");
+                    let msg = js_re!(r"^JSON\.parse:\s*").replace(&e, "");
                     let msg = js_re!(r"\.$").replace(&msg, "");
                     bail!("That isn't valid JSON ({msg}). Check for a missing quote or comma around there.")
                 }
