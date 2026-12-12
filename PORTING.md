@@ -22,31 +22,6 @@ Every Rust file starts with `//! Port of lifeline-ts/src/<path>.ts`. The mapping
   chrono (`Duration` there is `chrono::Duration`; write `std::time::Duration` for timeouts), `Tz`, serde and
   `json!`/`Map`/`Value`, and the tracing macros.
 
-## The contract is frozen
-
-These files are owned by the merger. Do not edit them: `Cargo.toml` (except below the marker line),
-`Cargo.lock` (cargo may update it when you add a dependency, which is fine), `src/lib.rs`, `src/main.rs`,
-`src/boot.rs`, `src/js.rs`, `src/bin/parity.rs`, `src/base/{config,db,plugins,migrations,log,http}.rs`,
-`src/policy/{types,registry,schema}.rs`, every `mod.rs`, and everything under `parity/` and `lifeline-ts/`.
-
-Every `pub` item that already exists in any file is part of the contract, including the stubbed ones. Keep its
-name, parameters and return type. Inside the files you own, you fill in the `todo!("port: <your agent>")` bodies
-and write everything else the TypeScript file contains (private helpers, more `pub` items, `register()`).
-
-Other clusters' stubs are not yours. Call them as they are. While their bodies are still `todo!`, any parity
-check that reaches them reports "not ported yet", which is expected. Never implement another cluster's stub or
-copy its logic into your own file to get around this; the merge brings the real one.
-
-If a frozen signature can't express what the TypeScript does:
-
-1. Work around it locally if you can (a private helper, a conversion at the call site).
-2. Otherwise change the smallest thing possible and list it under **CONTRACT CHANGES** in your final report,
-   with the reason and every caller (`grep -rn name src`). The merger reconciles these. If other clusters call
-   the item, prefer adding a new function next to it over changing the existing one.
-
-You may add child modules under a file you own (`src/base/chrono_nl.rs` can declare `mod en;` and put it in
-`src/base/chrono_nl/en.rs`). Never add or edit a `mod.rs`.
-
 ## Writing the port
 
 **Actions.** Generate each action's head, with its description and JSON schema exactly as the TS registry
@@ -136,20 +111,17 @@ which is the chrono-node port.
 ## Dependencies
 
 Prefer what is already in `Cargo.toml`: reqwest, axum, tokio-tungstenite, croner, lettre, jsonwebtoken,
-scraper, resvg, hmac/sha1/sha2, base64, hex, rand, url, urlencoding, chrono-tz. To add a crate, put it below the
-marker line in `Cargo.toml`, one per line, with a trailing `# <your agent>` comment. Choose small, pure-Rust
-crates that build on Windows and on Linux (Docker). TLS is rustls with aws-lc-rs everywhere; don't enable
+scraper, resvg, hmac/sha1/sha2, base64, hex, rand, url, urlencoding, chrono-tz. When a crate is needed, choose a small,
+pure-Rust one that builds on Windows and on Linux (Docker). TLS is rustls with aws-lc-rs everywhere; don't enable
 native-tls or ring features.
 
 ## Building and verifying
 
-Each agent has a pre-built cache. Prefix every cargo command with your target dir, from your worktree root:
-
 ```sh
-CARGO_TARGET_DIR=D:/Others/lifeline-targets/<agent> cargo check --all-targets
-CARGO_TARGET_DIR=D:/Others/lifeline-targets/<agent> cargo clippy --all-targets
-CARGO_TARGET_DIR=D:/Others/lifeline-targets/<agent> cargo run -q --bin parity -- registry --module src/modules/reminders.ts
-CARGO_TARGET_DIR=D:/Others/lifeline-targets/<agent> cargo run -q --bin parity -- rules --module src/modules/reminders.ts
+cargo check --all-targets
+cargo clippy --all-targets
+cargo run -q --bin parity -- registry --module src/modules/reminders.ts
+cargo run -q --bin parity -- rules --module src/modules/reminders.ts
 ```
 
 `registry --module` compares the actions (tier, description, schema, hooks), rule order, cues, cards, examples,
@@ -157,30 +129,14 @@ brief sections, system jobs, schemas, job kinds and button prefixes that module 
 registry dump. `rules --module` runs each of that module's rules on 3,254 phrases and compares the intent with
 what TypeScript produced. `rules --builtin` covers `intent/rules.ts` itself plus normalise, split-time,
 SPECIFIC, SKIP and the capability questions; `time` covers `core/time.ts` across six zones and four reference
-instants; `regexes` checks the regex translator. `--max N` prints more differences.
+instants; `regexes` checks the regex translator; `json` checks `js::json_parse` against V8's `JSON.parse`. `--max N` prints
+more differences. `parity transcript SCRIPT OUT` runs scripted conversations through the real handler against a
+fresh database; `lifeline-ts/parity/transcript.mts` does the same on the TypeScript side, and
+`parity/compare-transcript.mjs` diffs the two.
 
-For code the fixtures don't cover, run the TypeScript and compare. The main checkout has `node_modules`; use it
-read-only and never edit anything there:
+For code the fixtures don't cover, run the TypeScript and compare (`npm ci` in `lifeline-ts/` first):
 
 ```sh
-cd D:/Others/Lifeline/lifeline-ts && TZ=UTC DOTENV_CONFIG_PATH=/nonexistent node --import tsx --input-type=module -e '
+cd lifeline-ts && TZ=UTC DOTENV_CONFIG_PATH=/nonexistent node --import tsx --input-type=module -e '
 const m = await import("./src/core/humanize.ts"); console.log(JSON.stringify(m.someFn("input")))'
 ```
-
-## Git
-
-Work in your worktree on its own branch. `git add` only the files you own, plus `Cargo.toml`/`Cargo.lock` if you
-added a dependency; never `git add -A`. Commit with a plain descriptive message. Never add AI attribution of
-any kind (no `Co-Authored-By`, no "Generated with" lines). Don't push, merge, rebase onto other branches, or
-touch the main checkout at `D:/Others/Lifeline`.
-
-## Final report
-
-End with a report for the merger:
-
-- **Done**: files ported, and the parity numbers (`N match, M differ, K not ported yet`) for each check you ran.
-- **Gaps**: anything that isn't 1:1 with the TypeScript, and why. Say it plainly; a known gap is fixable,
-  a hidden one ships.
-- **CONTRACT CHANGES**: every edit outside the bodies of your own files' code, with the reason.
-- **Dependencies added**.
-- **Notes for the merge**: cross-cluster calls you rely on, ordering subtleties, anything you'd check first.

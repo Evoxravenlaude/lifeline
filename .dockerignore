@@ -1,7 +1,6 @@
 target/
 lifeline-ts/
 parity/
-.claude/
 .git/
 .github/
 .remember/

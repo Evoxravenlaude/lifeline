@@ -67,7 +67,7 @@ resvg = "0.45"
 png = "0.17" # the version resvg's tiny-skia uses; cards encode with it directly
 bytes = "1"
 
-# ---- dependencies added by porting agents go below this line, one per line, with a trailing "# <agent>" comment ----
+# ---- dependencies used by one feature area (the trailing comment names it) ----
 pdf-writer = "0.15" # safety
 subsetter = { version = "0.2", default-features = false } # safety
 ttf-parser = "0.25" # safety
