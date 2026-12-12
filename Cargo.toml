@@ -69,6 +69,12 @@ resvg = "0.45"
 bytes = "1"
 
 # ---- dependencies added by porting agents go below this line, one per line, with a trailing "# <agent>" comment ----
+p256 = { version = "0.13", features = ["ecdh", "ecdsa"] } # web
+aes-gcm = "0.10" # web
+hkdf = "0.12" # web
+wuff = { version = "0.2", default-features = false, features = ["brotli"] } # web
+indexmap = "2" # web
+unicode-normalization = "0.1" # web
 
 [profile.release]
 opt-level = 3
