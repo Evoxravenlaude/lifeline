@@ -14,7 +14,7 @@ use crate::prelude::*;
 
 /// `a[Math.floor(Math.random() * a.length)]`
 fn pick<T: Clone>(a: &[T]) -> T {
-    a[rand::random_range(0..a.len())].clone()
+    crate::js::pick(a)
 }
 
 /// `String(v)` for an optional JSON value.
@@ -703,7 +703,7 @@ pub fn register() {
         .run(|args, _ctx| async move {
             let kind = args.get("kind").and_then(Value::as_str).filter(|k| !k.is_empty()).map(str::to_string);
             let (emoji, sides) = dice_of(kind.as_deref().unwrap_or("dice"));
-            let n = 1 + rand::random_range(0..sides);
+            let n = 1 + (crate::js::math_random() * sides as f64).floor() as i64;
             let text = match kind.as_deref() {
                 Some(k) if k != "dice" => format!("Your shot: {n} out of {sides}."),
                 _ => format!("You rolled a {n}."),

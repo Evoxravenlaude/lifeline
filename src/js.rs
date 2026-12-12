@@ -213,6 +213,25 @@ pub fn iso(d: &DateTime<Utc>) -> String {
     d.to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
+/// A fixed value for every `math_random()` call, set once by the parity harness (the TS harness sets
+/// `Math.random = () => 0`). Unset in production.
+static PINNED_RANDOM: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+
+/// Pin `math_random()` for the rest of the process. Only the first call takes effect.
+pub fn pin_math_random(v: f64) {
+    let _ = PINNED_RANDOM.set(v);
+}
+
+/// `Math.random()`: a float in [0, 1).
+pub fn math_random() -> f64 {
+    PINNED_RANDOM.get().copied().unwrap_or_else(rand::random::<f64>)
+}
+
+/// `a[Math.floor(Math.random() * a.length)]`. Panics on an empty slice, where JS would give undefined.
+pub fn pick<T: Clone>(a: &[T]) -> T {
+    a[((math_random() * a.len() as f64).floor() as usize).min(a.len() - 1)].clone()
+}
+
 /// `Date.now()`.
 pub fn now_ms() -> i64 {
     Utc::now().timestamp_millis()

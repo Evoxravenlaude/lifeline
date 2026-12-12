@@ -509,7 +509,7 @@ pub fn register() {
         if rows.is_empty() {
             return Ok(ButtonReply::text("Nothing saved yet."));
         }
-        let r = &rows[rand::random_range(0..rows.len())];
+        let r = &rows[(crate::js::math_random() * rows.len() as f64).floor() as usize];
         Ok(ButtonReply::text(format!("On {} you wrote: \"{}\"", say_day(&r.string("day"), &user.tz, Utc::now()), r.string("text"))))
     });
 

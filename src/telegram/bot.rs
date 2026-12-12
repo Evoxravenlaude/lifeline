@@ -117,7 +117,7 @@ pub fn quick(action: &str) -> Option<&'static str> {
 /// Long summaries that read better as a rich message (headings, lists), whatever the action set.
 const RICH_ACTIONS: [&str; 10] = ["health.summary", "yearwrap.show", "fun.wrapped", "debt.plan", "relocation.show", "trip.show", "spend.summary", "digest.now", "today.show", "research.deep"];
 pub fn wants_rich(r: &Reply) -> bool {
-    r.att.rich == Some(true) || (r.action.as_deref().is_some_and(|a| RICH_ACTIONS.contains(&a)) && js_len(&r.text) > 300)
+    r.att.rich == Some(true) || (r.att.action.as_deref().is_some_and(|a| RICH_ACTIONS.contains(&a)) && js_len(&r.text) > 300)
 }
 /// A reply worth leaving unsaid when there's a reaction: one short line that only confirms.
 pub fn only_confirms(r: &Reply) -> bool {
@@ -956,7 +956,7 @@ async fn pip_check(c: C, u: User) -> Result<()> {
     let mut r = shown.clone();
     r.text = format!("Pip has picked up {}, for {}.\n\n{}", t.name, t.why, shown.text);
     r.att.celebrate = Some(true);
-    r.action = Some("pip.things".into());
+    r.att.action = Some("pip.things".into());
     send(c, r, false).await
 }
 /// A short spoken gist of a long reply, in the person's chosen voice, by the quick model.
@@ -1006,8 +1006,8 @@ where
 fn send(c: C, r: Reply, spoken: bool) -> BoxFuture<'static, Result<()>> {
     Box::pin(async move {
         let u = user_of(&c).await?;
-        let action = r.action.clone().unwrap_or_default();
-        if r.action.is_some() && quick(&action).is_some() && action != "pip.things" {
+        let action = r.att.action.clone().unwrap_or_default();
+        if r.att.action.is_some() && quick(&action).is_some() && action != "pip.things" {
             let (c2, u2) = (c.clone(), u.clone());
             later(800, async move {
                 let _ = pip_check(c2, u2).await;
@@ -1247,7 +1247,7 @@ fn draft_for(c: &C) -> Live {
         return Live { draft: None, stop: None, end: Box::new(|| {}) };
     }
     let chat_id = c.chat_id();
-    let id: i64 = 1 + (rand::random::<f64>() * 2_000_000_000.0).floor() as i64;
+    let id: i64 = 1 + (crate::js::math_random() * 2_000_000_000.0).floor() as i64;
     let key = format!("{chat_id}:{id}");
     let token = CancellationToken::new();
     sh.stops.lock().unwrap_or_else(|e| e.into_inner()).insert(key.clone(), token.clone());
@@ -1581,7 +1581,7 @@ async fn on_command(c: &C, cmd: &str, m: &str) -> Result<bool> {
             let line = crate::intent::model::draft_reply(db, &u, &format!("Time: {}", iso(&Utc::now())), Some(PIP_PROMPT)).await?;
             ensure_pip(c.api(), db, &c.me_username()).await;
             let poses = ["hello", "noted", "ontoit", "later", "thinking"];
-            let pose = poses[(rand::random::<f64>() * 5.0).floor() as usize % 5];
+            let pose = poses[(crate::js::math_random() * 5.0).floor() as usize % 5];
             if let Some(st) = pip_sticker(Some(pose)) {
                 let _ = c.reply_with("sendSticker", "sticker", Value::String(st)).await;
             }

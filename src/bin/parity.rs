@@ -407,6 +407,7 @@ fn transcript(args: &[String]) -> usize {
 async fn run_transcript(script: Value) -> anyhow::Result<Value> {
     use lifeline::base::handler::{ensure_user, get_user_by_id, handle_callback, handle_message, EnsureOpts, MsgOpts};
     use lifeline::policy::types::Channel;
+    lifeline::js::pin_math_random(0.0); // the TS harness sets Math.random = () => 0
     lifeline::boot::register_all();
     let db = lifeline::base::db::get_db().await?;
     let mut now = lifeline::js::parse_js_date(script["start"].as_str().unwrap()).unwrap();

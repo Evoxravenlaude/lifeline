@@ -13,7 +13,7 @@ pub use crate::intent::persona::personas;
 
 /// `a[Math.floor(Math.random() * a.length)]`
 fn pick(a: &[&str]) -> String {
-    a[rand::random_range(0..a.len())].to_string()
+    crate::js::pick(a).to_string()
 }
 
 type Reply = fn(Option<&str>, &Caps) -> String;

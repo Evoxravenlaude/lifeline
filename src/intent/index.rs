@@ -57,7 +57,7 @@ pub(crate) async fn resolve_live(text: &str, ctx: &Ctx, opts: ResolveOpts, live:
 /// not a menu. The menu lives behind /help.
 pub fn chat_fallback(text: &str, model_configured: bool) -> String {
     let t = js_trim(text).to_lowercase();
-    let pick = |a: &[&str]| a[rand::random_range(0..a.len())].to_string();
+    let pick = |a: &[&str]| crate::js::pick(a).to_string();
     if js_re!(r"^(hi|hey|hello|yo|gm|good (morning|afternoon|evening)|how far|sup)\b").test(&t) {
         return pick(&["Hey. What's on your mind?", "Hello. I'm here when you need something kept.", "Hi. What are we sorting out?"]);
     }

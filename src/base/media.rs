@@ -626,7 +626,7 @@ pub async fn draw(prompt: &str) -> Option<Picture> {
             }
             .await,
             _ => async {
-                let seed = (rand::random::<f64>() * 1e9).floor() as i64;
+                let seed = (crate::js::math_random() * 1e9).floor() as i64;
                 let r = client()
                     .get(format!("https://image.pollinations.ai/prompt/{}?width=1024&height=1024&nologo=true&seed={seed}", encode_uri_component(&js_slice(prompt, 0, Some(900)))))
                     .timeout(StdDuration::from_millis(90_000))

@@ -202,7 +202,7 @@ impl Handling {
         let mut out = r.clone();
         out.text = polish(&r.text, VoiceOpts { persona: persona_of(&user.prefs), from_model: false });
         // What this turn DID travels with what it said, so whichever model picks up next knows (src/intent/route.rs).
-        let action = r.action.clone().filter(|a| !a.is_empty());
+        let action = r.att.action.clone().filter(|a| !a.is_empty());
         let meta = action.map(|a| P::json(&json!({ "action": a })));
         self.db.query("INSERT INTO messages (user_id, role, content, meta) VALUES ($1,'assistant',$2,$3)", params![user.id, redact(&js_slice(&out.text, 0, Some(2000))), meta]).await?;
         summarize_later(&self.db, &user);
@@ -212,13 +212,11 @@ impl Handling {
 
 /// A step's reply as a Reply: the action it ran rides on `action`.
 fn from_step(s: StepReply) -> Reply {
-    let mut att = s.att;
-    let action = att.action.take();
-    Reply { text: s.text, att, action, ..Default::default() }
+    Reply { text: s.text, att: s.att, ..Default::default() }
 }
 fn to_step(r: Reply, action: Option<String>) -> StepReply {
     let mut att = r.att;
-    att.action = action.or(r.action);
+    att.action = action.or(att.action.take());
     StepReply { text: r.text, att }
 }
 fn from_button(b: ButtonReply) -> Reply {

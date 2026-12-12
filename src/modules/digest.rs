@@ -345,7 +345,7 @@ pub fn register() {
                     v => js_str(v),
                 };
                 if e.to_lowercase() != verified.to_lowercase() {
-                    let code = js_num_str((100000.0 + rand::random::<f64>() * 900000.0).floor());
+                    let code = js_num_str((100000.0 + crate::js::math_random() * 900000.0).floor());
                     prefs.insert("emailPending".into(), json!({ "email": e.to_lowercase(), "code": code, "at": now_ms() }));
                     use crate::base::email::{can_email, send_email, EmailOpts};
                     let sent = can_email()
