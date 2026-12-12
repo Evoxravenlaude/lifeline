@@ -407,6 +407,11 @@ pub struct Reply {
     /// For a ping: what sort it is (push()'s kind), so a notification on a lock screen can stay private.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
+    /// The action that ran, when one did. Not in the TS `Reply` type but set at runtime
+    /// (`{ ...renderDecision(d), action }` in core/handler.ts): `finish()` stores it in messages.meta, the
+    /// Telegram bot reads it (wantsRich, QUICK reactions, the Pip check) and web/app.js reads it from the JSON.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<String>,
 }
 
 impl Reply {
