@@ -8,8 +8,6 @@
 //! the first matching rule wins.
 
 #![allow(clippy::too_many_arguments, clippy::type_complexity)]
-// While the port is in flight the stubs leave arguments unused. Remove this line once no `todo!("port:` remains.
-#![allow(unused_variables, dead_code, unused_imports)]
 
 pub mod base;
 pub mod boot;

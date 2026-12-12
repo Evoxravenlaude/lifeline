@@ -36,7 +36,7 @@ fn lines(state: &str) -> Option<&'static [&'static str]> {
 }
 
 fn pick(a: &[&str]) -> String {
-    a[rand::random_range(0..a.len())].to_string()
+    crate::js::pick(a).to_string()
 }
 
 /// A line for the moment. Time of day shapes idle into morning/late.

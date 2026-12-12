@@ -160,6 +160,7 @@ fn past_day(text: Option<&str>, user: &User, now: DateTime<Utc>) -> String {
 /* ---------------- rows ---------------- */
 
 #[derive(Debug, Clone)]
+#[allow(dead_code)] // the full row, as the TS type declares it
 struct MintRow {
     id: i64,
     collection: String,

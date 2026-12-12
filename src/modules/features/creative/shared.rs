@@ -11,7 +11,7 @@ use crate::base::scheduler::{on_job, push, schedule, NewJob, PushOpts, Scheduler
 use crate::js::JsRegex;
 use crate::policy::engine::{propose, Decision};
 use crate::prelude::*;
-use chrono::{LocalResult, Offset};
+use chrono::Offset;
 use std::future::Future;
 use std::sync::{LazyLock, RwLock};
 

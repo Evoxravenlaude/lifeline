@@ -9,7 +9,7 @@ use crate::base::budget::{over_budget, record_usage};
 use crate::base::health::record_model;
 use crate::base::redact::redact;
 use crate::base::ways::ways_in_for_model;
-use crate::intent::agent::{assemble, progress_note, wants_more, DoneStep, Said, StepReply, ToolRunner, MAX_STEPS};
+use crate::intent::agent::{assemble, progress_note, wants_more, DoneStep, Said, ToolRunner, MAX_STEPS};
 use crate::intent::capabilities::catalogue_for_model;
 use crate::intent::persona::persona_prompt;
 use crate::intent::providers::{provider_name, try_complete, CallErr, CompleteOpts, Completion, Msg, Tool, ToolCall};

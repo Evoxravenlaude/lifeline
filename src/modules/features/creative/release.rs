@@ -6,7 +6,7 @@
 //! Practice time: "drew for 45 minutes", "wrote 800 words", weekly totals and a kind run where one
 //! rest day a week never breaks it, and streak freezes cover a missed day (the same rules as streakOf in src/modules/life.ts). No shame, ever.
 
-use super::shared::{add_brief_items, add_cr_button, add_days, add_pinger, arg, argf, by_name, cap, clean, days_to, ensure_daily, locale_num, parse_day, re_dyn, refuse_secret, say_day, short_day, today_of, tpl, BriefItem, SweepItem};
+use super::shared::{add_brief_items, add_cr_button, add_days, add_pinger, arg, argf, by_name, cap, clean, ensure_daily, locale_num, parse_day, re_dyn, refuse_secret, say_day, short_day, today_of, tpl, BriefItem, SweepItem};
 use crate::base::plugins::{add_capability, add_cues, add_examples, add_rules, add_schema, ButtonReply, Card};
 use crate::modules::life::{streak_note, streak_of};
 use crate::prelude::*;
@@ -107,6 +107,7 @@ pub fn kind_of(word: Option<&str>) -> Kind {
 }
 
 #[derive(Debug, Clone)]
+#[allow(dead_code)] // the full row, as the TS type declares it
 struct Step {
     id: i64,
     release_id: i64,

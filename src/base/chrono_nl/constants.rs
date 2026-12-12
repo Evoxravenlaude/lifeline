@@ -179,6 +179,7 @@ impl Dur {
     }
 }
 
+#[allow(dead_code)] // chrono-node's strict-mode variants, ported with the rest; Lifeline uses casual mode only
 pub(super) const TIME_UNIT_DICTIONARY_NO_ABBR: &[(&str, Unit)] = &[
     ("second", Unit::Second),
     ("seconds", Unit::Second),
@@ -330,6 +331,7 @@ pub(super) fn parse_year(m: &str) -> f64 {
 static SINGLE_TIME_UNIT_PATTERN: LazyLock<String> =
     LazyLock::new(|| format!("({})\\s{{0,3}}({})", *NUMBER_PATTERN, match_any_pattern(TIME_UNIT_DICTIONARY)));
 static SINGLE_TIME_UNIT_REGEX: LazyLock<JsRegex> = LazyLock::new(|| leak_re(SINGLE_TIME_UNIT_PATTERN.clone(), "i"));
+#[allow(dead_code)]
 static SINGLE_TIME_UNIT_NO_ABBR_PATTERN: LazyLock<String> =
     LazyLock::new(|| format!("({})\\s{{0,3}}({})", *NUMBER_PATTERN, match_any_pattern(TIME_UNIT_DICTIONARY_NO_ABBR)));
 
@@ -337,6 +339,7 @@ const TIME_UNIT_CONNECTOR_PATTERN: &str = r"\s{0,5},?(?:\s*and)?\s{0,5}";
 
 pub(super) static TIME_UNITS_PATTERN: LazyLock<String> =
     LazyLock::new(|| repeated_timeunit_pattern(r"(?:(?:about|around)\s{0,3})?", &SINGLE_TIME_UNIT_PATTERN, TIME_UNIT_CONNECTOR_PATTERN));
+#[allow(dead_code)]
 pub(super) static TIME_UNITS_NO_ABBR_PATTERN: LazyLock<String> =
     LazyLock::new(|| repeated_timeunit_pattern(r"(?:(?:about|around)\s{0,3})?", &SINGLE_TIME_UNIT_NO_ABBR_PATTERN, TIME_UNIT_CONNECTOR_PATTERN));
 

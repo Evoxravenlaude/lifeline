@@ -425,6 +425,7 @@ impl Dur {
         Dur { year: Some(n), ..Dur::default() }
     }
     /// `EmptyDuration`.
+    #[allow(dead_code)] // part of chrono-node's API surface; nothing in Lifeline calls it
     pub fn empty() -> Dur {
         Dur { day: Some(0.0), second: Some(0.0), millisecond: Some(0.0), ..Dur::default() }
     }
