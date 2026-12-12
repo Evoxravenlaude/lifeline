@@ -29,7 +29,7 @@ use crate::intent::rules::{parse_by_rules, specific};
 use crate::intent::thread::{open_thread, skip};
 use crate::modules::followup::{resolve_reference, split_asks};
 use crate::modules::fun::{answer_game, game_answer};
-use crate::modules::medications::resolve_log;
+use crate::modules::medications::resolve_log_checked;
 use crate::modules::reminders::{mark_done, snooze};
 use crate::policy::engine::{cancel_pending, confirm_pending, latest_pending, propose, undo, Decision};
 use crate::policy::registry::get_action;
@@ -575,11 +575,7 @@ async fn answer_button(db: &Db, user: &User, data: &str, now: DateTime<Utc>) -> 
             Ok(say("Snoozed. I'll bring it back in an hour.", None))
         }
         "med" => {
-            let id = n(b);
-            resolve_log(db, user.id, id, if a == Some("taken") { "taken" } else { "skipped" }).await?;
-            // resolveLog's answer (the dose is this person's, now marked or already marked that way); the Rust
-            // contract returns (), so it's read back here.
-            let ok = db.one("SELECT 1 FROM medication_logs WHERE id=$1 AND medication_id IN (SELECT id FROM medications WHERE user_id=$2)", params![id, user.id]).await?.is_some();
+            let ok = resolve_log_checked(db, user.id, n(b), if a == Some("taken") { "taken" } else { "skipped" }).await?;
             Ok(say(if ok { if a == Some("taken") { "Logged as taken." } else { "Logged as skipped." } } else { "I couldn't find that dose any more." }, None))
         }
         "mem" => {

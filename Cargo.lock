@@ -1848,6 +1848,7 @@ dependencies = [
  "num-traits",
  "p256",
  "pdf-writer",
+ "png",
  "rand 0.9.5",
  "regex",
  "reqwest",

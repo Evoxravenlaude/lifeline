@@ -144,7 +144,11 @@ async fn save(db: &Db, user_id: i64, args: &Value, now: DateTime<Utc>, guided: b
         format!("{} saved on your emergency card.", if saved.is_empty() { "Nothing" } else { &saved })
     };
     let note_text = if notes.is_empty() { String::new() } else { format!(" {}", notes.join(" ")) };
-    Ok(ActionResult::reply(format!("{head}{note_text} Say \"show my emergency card\" to see it.")).with_undo(json!({ "prev": prev.unwrap_or(Value::Null) })))
+    Ok(ActionResult::reply(format!("{head}{note_text} Say \"show my emergency card\" to see it.")).with_undo(match prev {
+        // `{ prev }` with prev undefined (no card yet) is stored as {}
+        Some(p) => json!({ "prev": p }),
+        None => json!({}),
+    }))
 }
 
 async fn restore(db: &Db, user_id: i64, prev: &Value) -> Result<()> {

@@ -6,6 +6,7 @@ use crate::base::email::{can_email, send_email, EmailOpts};
 use crate::base::media::{allow, draw, media_abilities, refuse_drawing, search, Source, VOICES};
 use crate::base::plugins::{add_examples, add_rules};
 use crate::base::scheduler::{on_job, push, schedule, NewJob, PushOpts};
+use crate::modules::emaillink::{email_link_offer, linked_email};
 use crate::prelude::*;
 use base64::Engine as _;
 
@@ -64,43 +65,6 @@ async fn address_of(ctx: &Ctx) -> Result<Option<String>> {
         Some(Value::String(s)) => Some(s.clone()),
         _ => None,
     }))
-}
-
-/// `linkedEmail(ctx)` from modules/emaillink.ts. The frozen Rust contract has no such export in
-/// `crate::modules::emaillink`, so it lives here, line for line, until the merge wires the real one in.
-async fn linked_email(ctx: &Ctx) -> Option<String> {
-    let r = ctx.db.one("SELECT external_id FROM identities WHERE user_id=$1 AND channel='email' ORDER BY id LIMIT 1", params![ctx.user.id]).await.ok().flatten();
-    r.and_then(|r| r.str("external_id")).or_else(|| match ctx.user.prefs.get("emailVerified") {
-        Some(Value::String(s)) => Some(s.clone()),
-        _ => None,
-    })
-}
-
-/// `emailLinkOffer(ctx, why)` from modules/emaillink.ts (not in the frozen Rust contract either; see `linked_email`).
-async fn email_link_offer(ctx: &Ctx, why: &str) -> Result<ActionResult> {
-    use crate::base::ways::{email_in_on, mail_link};
-    if !email_in_on() {
-        return Ok(ActionResult::reply(format!("{why} Say \"my email is\" and your address, and I'll send a code there to confirm it's yours. Once it's confirmed, I can send for you.")));
-    }
-    let code = crate::base::handler::create_link_code(&ctx.db, ctx.user.id, None).await?;
-    let m = mail_link(&code).ok_or_else(|| anyhow!("Cannot read properties of null (reading 'page')"))?;
-    let reply = [
-        why.to_string(),
-        String::new(),
-        if m.page.is_some() {
-            "Tap **Link my email**: your mail app opens with an email to me already written. Just press send, from the address you want to use.".to_string()
-        } else {
-            format!("Send this to {} from the address you want to use:", m.address)
-        },
-        format!("`link {code}`"),
-        format!("To: {}. The code lasts fifteen minutes.", m.address),
-    ]
-    .join("\n");
-    let mut r = ActionResult::reply(reply);
-    if let Some(page) = &m.page {
-        r = r.with_buttons(vec![Button::new("Link my email", format!("url:{page}"))]);
-    }
-    Ok(r)
 }
 
 /// "my shopping list", "my brief", "my notes" mean the real thing, not those words.
@@ -268,7 +232,7 @@ pub fn register() {
             if !can_email() {
                 return Ok(Some(ActionResult::reply("Sending email isn't switched on for this circle yet. I can put it in a note, or show it here for you to copy.")));
             }
-            if linked_email(&ctx).await.is_some() {
+            if linked_email(&ctx.db, &ctx.user).await.is_some() {
                 return Ok(None);
             }
             Ok(Some(email_link_offer(&ctx, "I'll email you as soon as your email is linked, so I know where \"me\" is.").await?))
@@ -300,7 +264,7 @@ pub fn register() {
             if !can_email() {
                 return Ok(Some(ActionResult::reply(format!("Sending email isn't switched on for this circle yet.{draft}"))));
             }
-            if linked_email(&ctx).await.is_some() {
+            if linked_email(&ctx.db, &ctx.user).await.is_some() {
                 return Ok(None);
             }
             let mut offer = email_link_offer(&ctx, "Link your email first, so I can send this from lifeline with replies coming back to you. It takes one tap.").await?;

@@ -135,10 +135,12 @@ impl reqwest::dns::Resolve for SafeResolver {
 }
 
 /// Connections for addresses people give us: every socket resolves through [`SafeResolver`], and redirects are
-/// followed by hand.
+/// followed by hand. Never through a proxy, as the TypeScript's own undici Agent never was: a proxy would resolve the
+/// name itself and the private-address check would see nothing.
 static PINNED: LazyLock<reqwest::Client> = LazyLock::new(|| {
     reqwest::Client::builder()
         .user_agent("lifeline")
+        .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .dns_resolver(Arc::new(SafeResolver))
         .pool_idle_timeout(std::time::Duration::from_secs(30))

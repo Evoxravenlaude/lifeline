@@ -17,27 +17,6 @@ fn tz_of(tz: &str) -> Tz {
     tz.parse::<Tz>().unwrap_or(Tz::UTC)
 }
 
-/// Local midnight of a calendar day in `tz` (luxon `startOf("day")`, earliest instant when ambiguous).
-fn start_of_day(date: NaiveDate, tz: &Tz) -> DateTime<Utc> {
-    let mut t = date.and_hms_opt(0, 0, 0).unwrap_or_default();
-    // A zone that skips midnight (a DST jump at 00:00) starts its day at the first real minute after it.
-    for _ in 0..180 {
-        if let Some(d) = tz.from_local_datetime(&t).earliest() {
-            return d.with_timezone(&Utc);
-        }
-        t += chrono::Duration::minutes(1);
-    }
-    Utc.from_utc_datetime(&t)
-}
-
-/// `rangeBounds("today", tz, now)` from calendar.ts: the person's own day, midnight to midnight.
-fn today_bounds(tz: &str, now: DateTime<Utc>) -> (DateTime<Utc>, DateTime<Utc>) {
-    let z = tz_of(tz);
-    let day = now.with_timezone(&z).date_naive();
-    let next = day.succ_opt().unwrap_or(day);
-    (start_of_day(day, &z), start_of_day(next, &z))
-}
-
 /// `a.localeCompare(b)` for the short "HH:mm" style keys the day list sorts on: punctuation and spaces
 /// before digits before letters, letters case-insensitively first (ICU root collation, simplified).
 fn locale_cmp(a: &str, b: &str) -> std::cmp::Ordering {
@@ -69,7 +48,7 @@ struct DayLine {
 
 /// The day in one message. `peek` reads it without marking new jobs and hackathons as seen (the Today panel).
 pub async fn build_digest(db: &Db, user: &User, now: DateTime<Utc>, peek: bool) -> Result<String> {
-    let (from, to) = today_bounds(&user.tz, now);
+    let crate::modules::calendar::Bounds { from, to } = crate::modules::calendar::range_bounds("today", &user.tz, now);
     let zone = tz_of(&user.tz);
     let local = now.with_timezone(&zone);
     let wd = local.weekday().number_from_monday() % 7; // the person's own weekday, 0 = Sunday

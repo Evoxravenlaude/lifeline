@@ -210,6 +210,26 @@ pub fn page_svg(c: &PageCard) -> String {
     ))
 }
 
+/// tiny-skia's own `encode_png` uses the png crate's fast deflate, about twice the size resvg-js gives. The default
+/// level, with the same un-premultiplied RGBA and Sub filter, comes out a little smaller than the TypeScript's.
+fn encode_png(pixmap: &tiny_skia::Pixmap) -> Result<Vec<u8>> {
+    let rgba: Vec<u8> = pixmap.pixels().iter().flat_map(|p| {
+        let c = p.demultiply();
+        [c.red(), c.green(), c.blue(), c.alpha()]
+    }).collect();
+    let mut out = Vec::new();
+    {
+        let mut e = png::Encoder::new(&mut out, pixmap.width(), pixmap.height());
+        e.set_color(png::ColorType::Rgba);
+        e.set_depth(png::BitDepth::Eight);
+        e.set_compression(png::Compression::Default);
+        e.set_filter(png::FilterType::Sub);
+        let mut w = e.write_header()?;
+        w.write_image_data(&rgba)?;
+    }
+    Ok(out)
+}
+
 /// SVG → PNG at `width` (TypeScript default W = 1200). Rendering takes tens of milliseconds; callers cache.
 pub async fn render_png(svg: &str, width: u32) -> Result<Vec<u8>> {
     let fontdb = font_db().await;
@@ -221,7 +241,7 @@ pub async fn render_png(svg: &str, width: u32) -> Result<Vec<u8>> {
         let mut pixmap = tiny_skia::Pixmap::new(size.width(), size.height()).ok_or_else(|| anyhow!("bad card size"))?;
         let ts = tiny_skia::Transform::from_scale(size.width() as f32 / tree.size().width(), size.height() as f32 / tree.size().height());
         resvg::render(&tree, ts, &mut pixmap.as_mut());
-        Ok(pixmap.encode_png()?)
+        encode_png(&pixmap)
     })
     .await?
 }

@@ -4,7 +4,8 @@
 //
 // Replies are compared turn by turn, then every table row by row. Key order doesn't matter. Timestamps that come from
 // the wall clock (column defaults like now(), jobs scheduled from Date.now()) differ between two runs by nature, so any
-// ISO timestamp within two days of the comparison time is replaced by "<wall clock>" on both sides first.
+// ISO timestamp (or epoch-milliseconds number) within two days of the comparison time is replaced by "<wall clock>"
+// on both sides first.
 import { readFileSync } from "node:fs";
 
 const [tsPath, rsPath] = process.argv.slice(2);
@@ -15,6 +16,7 @@ const wall = Date.now();
 
 const norm = (v) => {
   if (typeof v === "string" && ISO.test(v) && Math.abs(Date.parse(v) - wall) < 2 * 86_400_000) return "<wall clock>";
+  if (typeof v === "number" && Number.isInteger(v) && Math.abs(v - wall) < 2 * 86_400_000) return "<wall clock>"; // Date.now()
   if (Array.isArray(v)) return v.map(norm);
   if (v && typeof v === "object") return Object.fromEntries(Object.keys(v).sort().map((k) => [k, norm(v[k])]));
   return v;
