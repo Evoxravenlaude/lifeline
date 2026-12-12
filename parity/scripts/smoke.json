@@ -1,0 +1,4 @@
+{ "start": "2026-03-10T09:00:00.000Z", "stepSec": 120, "tz": "Africa/Lagos",
+  "sessions": [ { "user": "ada", "name": "Ada", "turns": [
+    "hi", "remind me to call mum tomorrow at 9am", "what are my reminders", "make it 10am instead", "undo",
+    "spent 5000 naira on food", "what can you do", "help" ] } ] }
