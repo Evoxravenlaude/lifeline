@@ -607,10 +607,34 @@ impl Db {
     }
 }
 
+/// A failed query. Its message is exactly node-pg's `err.message` (the server's text), because the TypeScript
+/// writes `e.message` into audit rows and error replies. `code` is the SQLSTATE (node-pg's `err.code`);
+/// the SQL is kept for `{:?}` and debug logs only. Get it back with `err.downcast_ref::<DbError>()`.
+pub struct DbError {
+    pub message: String,
+    pub code: Option<String>,
+    pub sql: String,
+}
+impl std::fmt::Display for DbError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+impl std::fmt::Debug for DbError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} (code {:?}) [sql: {}]", self.message, self.code, self.sql)
+    }
+}
+impl std::error::Error for DbError {}
+
 fn pg_err(e: tokio_postgres::Error, sql: &str) -> anyhow::Error {
-    let msg = e.as_db_error().map(|d| d.message().to_string()).unwrap_or_else(|| e.to_string());
     let short: String = sql.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(160).collect();
-    anyhow!("{msg} [sql: {short}]")
+    let (message, code) = match e.as_db_error() {
+        Some(d) => (d.message().to_string(), Some(d.code().code().to_string())),
+        None => (e.to_string(), None),
+    };
+    tracing::debug!(sql = %short, code = ?code, "query failed: {message}");
+    anyhow::Error::new(DbError { message, code, sql: short })
 }
 
 fn tls_connector(no_verify: bool) -> tokio_postgres_rustls::MakeRustlsConnect {
