@@ -1802,6 +1802,7 @@ dependencies = [
  "futures",
  "hex",
  "hmac 0.12.1",
+ "icu_normalizer",
  "jsonwebtoken",
  "lettre",
  "rand 0.9.5",

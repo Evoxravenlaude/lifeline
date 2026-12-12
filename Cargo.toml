@@ -69,6 +69,7 @@ resvg = "0.45"
 bytes = "1"
 
 # ---- dependencies added by porting agents go below this line, one per line, with a trailing "# <agent>" comment ----
+icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] } # home
 
 [profile.release]
 opt-level = 3
