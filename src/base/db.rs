@@ -474,8 +474,8 @@ fn decode_array(elem: &Type, raw: &[u8]) -> Result<Cell, Box<dyn StdError + Sync
 fn to_row(r: &tokio_postgres::Row) -> Result<Row> {
     let cols: Vec<String> = r.columns().iter().map(|c| c.name().to_string()).collect();
     let mut vals = Vec::with_capacity(cols.len());
-    for i in 0..cols.len() {
-        let Raw(c) = r.try_get::<_, Raw>(i).with_context(|| format!("reading column {}", cols[i]))?;
+    for (i, col) in cols.iter().enumerate() {
+        let Raw(c) = r.try_get::<_, Raw>(i).with_context(|| format!("reading column {col}"))?;
         vals.push(c.unwrap_or(Cell::Null));
     }
     Ok(Row::new(cols, vals))
@@ -525,11 +525,11 @@ fn is_multi_statement(sql: &str) -> bool {
                 // $tag$ ... $tag$
                 if let Some(end) = sql[i + 1..].find('$') {
                     let tag = &sql[i..i + end + 2];
-                    if tag[1..tag.len() - 1].chars().all(|c| c.is_alphanumeric() || c == '_') {
-                        if let Some(close) = sql[i + tag.len()..].find(tag) {
-                            i += tag.len() + close + tag.len();
-                            continue;
-                        }
+                    if tag[1..tag.len() - 1].chars().all(|c| c.is_alphanumeric() || c == '_')
+                        && let Some(close) = sql[i + tag.len()..].find(tag)
+                    {
+                        i += tag.len() + close + tag.len();
+                        continue;
                     }
                 }
             }

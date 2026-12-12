@@ -52,10 +52,10 @@ fn walk(s: &Value, v: &Value, path: &mut Vec<String>) -> Result<Value, Vec<Strin
             if s.get("minLength").and_then(Value::as_u64).is_some_and(|m| n < m) || s.get("maxLength").and_then(Value::as_u64).is_some_and(|m| n > m) {
                 return fail(path);
             }
-            if let Some(p) = s.get("pattern").and_then(Value::as_str) {
-                if !pattern(p).test(st) {
-                    return fail(path);
-                }
+            if let Some(p) = s.get("pattern").and_then(Value::as_str)
+                && !pattern(p).test(st)
+            {
+                return fail(path);
             }
             match s.get("format").and_then(Value::as_str) {
                 Some("uri") if url::Url::parse(st.trim()).is_err() => return fail(path),
