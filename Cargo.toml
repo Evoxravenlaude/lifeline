@@ -69,6 +69,11 @@ resvg = "0.45"
 bytes = "1"
 
 # ---- dependencies added by porting agents go below this line, one per line, with a trailing "# <agent>" comment ----
+pdf-writer = "0.15" # safety
+subsetter = { version = "0.2", default-features = false } # safety
+ttf-parser = "0.25" # safety
+rustybuzz = "0.20" # safety
+flate2 = "1" # safety
 
 [profile.release]
 opt-level = 3
