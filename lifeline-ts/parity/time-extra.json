@@ -1,0 +1,14 @@
+[
+  "tomorrow", "tomorrow 9am", "tomorrow at 9", "today 5pm", "tonight", "tonight at 8", "this evening", "this afternoon", "in the morning",
+  "in 20 minutes", "in 2 hours", "in an hour", "in half an hour", "in 3 days", "in a week", "in 2 weeks", "in a month",
+  "at 5", "at 5pm", "at 17:30", "5:30", "5.30pm", "17h", "noon", "midnight", "at noon", "9", "9am", "9 am", "9:00",
+  "monday", "on monday", "next monday", "this friday", "friday 18:00", "friday at 6pm", "next week", "next month", "next year",
+  "on the 2nd", "the 15th", "15th march", "march 15", "15 march at 10", "march 15th 2027", "15/03", "15/03/2027", "2026-04-01", "2026-04-01 14:00",
+  "1 april", "april 1st", "christmas", "new year's day", "end of the month", "end of the week", "this weekend", "next weekend", "saturday morning",
+  "sunday night", "tuesday afternoon", "wednesday evening", "every day at 7", "every monday", "weekdays at 9",
+  "20 to 27 dec", "20-27 december", "from 20 dec to 3 jan", "from friday to sunday", "dec 20 to jan 3", "10 to 14 march", "next week monday to friday",
+  "march", "in march", "may", "in may", "jun 3", "3 jun", "two days from now", "day after tomorrow", "the day after tomorrow",
+  "half past 6", "quarter to 7", "quarter past 9", "6 in the evening", "7 in the morning", "8 at night", "10 tonight", "7am tomorrow", "tomorrow morning",
+  "tomorrow evening", "tomorrow night", "monday 9am", "mon 9am", "tue 14:00", "thu", "sat 10", "yesterday", "last friday", "last night",
+  "₦5,000", "5000 naira", "$20", "20 dollars", "£15.50", "15 pounds", "N2,500", "2.5k", "1.2m naira", "50k", "€30", "30 eur", "ghs 200", "KES 1,000"
+]

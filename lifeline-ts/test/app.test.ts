@@ -310,11 +310,11 @@ describe("installing it", () => {
   });
 
   it("has a manifest a browser will install from", () => {
-    const m = JSON.parse(readFileSync(new URL("../web/manifest.webmanifest", import.meta.url), "utf8"));
+    const m = JSON.parse(readFileSync(new URL("../../web/manifest.webmanifest", import.meta.url), "utf8"));
     expect(m).toMatchObject({ name: "lifeline", start_url: "/#today", display: "standalone", scope: "/", theme_color: "#EDE6D6", background_color: "#EDE6D6" });
     expect(m.icons.some((i: any) => i.purpose === "maskable" && i.sizes === "512x512")).toBe(true);
     expect(m.icons.some((i: any) => i.sizes === "192x192" && i.type === "image/png")).toBe(true);
-    const vercel = JSON.parse(readFileSync(new URL("../web/vercel.json", import.meta.url), "utf8"));
+    const vercel = JSON.parse(readFileSync(new URL("../../web/vercel.json", import.meta.url), "utf8"));
     expect(vercel.headers.some((h: any) => h.source === "/sw.js")).toBe(true);
   });
 });

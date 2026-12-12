@@ -6,6 +6,7 @@
  */
 import path from "node:path";
 import fs from "node:fs";
+import { fileURLToPath } from "node:url";
 import { InputFile, type Api } from "grammy";
 import type { Db } from "../core/db.js";
 import { config } from "../core/config.js";
@@ -18,7 +19,7 @@ export type Pose = (typeof POSES)[number];
 const ids = new Map<Pose, string>();
 let tried = 0;
 
-const dir = () => path.resolve(process.cwd(), "assets/pip");
+const dir = () => fileURLToPath(new URL("../../../assets/pip", import.meta.url));
 export const setName = (botUsername: string) => `pip_by_${botUsername}`;
 
 /** Find or make the set. Safe to call often: it does real work at most once every ten minutes until it succeeds. */

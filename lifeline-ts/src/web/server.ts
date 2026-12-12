@@ -57,7 +57,7 @@ import { IANAZone } from "luxon";
 
 const SESSION_DAYS = 30;
 /** The web app lives in web/ at the repo root: Railway serves it here, and the same folder is the Vercel project. */
-const PUBLIC_DIR = path.relative(process.cwd(), path.join(path.dirname(fileURLToPath(import.meta.url)), "../../web")) || ".";
+const PUBLIC_DIR = path.relative(process.cwd(), path.join(path.dirname(fileURLToPath(import.meta.url)), "../../../web")) || ".";
 
 export function createWeb(db: Db, botUsername: string) {
   const app = new Hono<{ Variables: { user: User } }>();

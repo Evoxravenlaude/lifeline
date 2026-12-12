@@ -6,9 +6,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { fileURLToPath } from "node:url";
 import { Resvg } from "@resvg/resvg-js";
 
-const root = process.cwd();
+// Legacy layout: this TypeScript lives in lifeline-ts/, the shared web/ and assets/ stay at the repo root.
+const root = fileURLToPath(new URL("../../../", import.meta.url));
 const W = 1200, H = 630;
 export const C = { paper: "#EDE6D6", panel: "#F7F2E7", ink: "#1F1B16", ink2: "#4F473C", ink3: "#6F6658", line: "rgba(31,27,22,.16)" };
 export const PLATES = { rem: "#D9BD72", event: "#9FB6CF", dose: "#B9CCA6", class: "#C7B0CC", trip: "#DDB894", money: "#A9C9BD", hack: "#DCA99F", scout: "#BCB5DA", list: "#D8CFB4" } as const;
