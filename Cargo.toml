@@ -79,6 +79,12 @@ num-traits = "0.2" # tech
 md-5 = "0.10" # tech
 tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12", "logging"] } # tech
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] } # home
+p256 = { version = "0.13", features = ["ecdh", "ecdsa"] } # web
+aes-gcm = "0.10" # web
+hkdf = "0.12" # web
+wuff = { version = "0.2", default-features = false, features = ["brotli"] } # web
+indexmap = "2" # web
+unicode-normalization = "0.1" # web
 
 [profile.release]
 opt-level = 3
