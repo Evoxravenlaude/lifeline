@@ -102,7 +102,7 @@ pub fn js_num_str(f: f64) -> String {
         return "0".into();
     }
     let a = f.abs();
-    if (1e-7..1e21).contains(&a) {
+    if (1e-6..1e21).contains(&a) {
         // Rust's shortest round-trip Display matches JS for this range.
         return format!("{f}");
     }
@@ -157,8 +157,8 @@ pub fn to_fixed(x: f64, digits: usize) -> String {
     let (ip, fp) = s.split_at(s.len() - digits);
     let ip = if ip.is_empty() { "0" } else { ip };
     let out = if digits > 0 { format!("{ip}.{fp}") } else { ip.to_string() };
-    let is_zero = out.bytes().all(|b| b == b'0' || b == b'.');
-    if neg && !is_zero { format!("-{out}") } else { out }
+    // JS keeps the sign of any negative input, even one that rounds to zero: (-1e-7).toFixed(4) is "-0.0000".
+    if neg { format!("-{out}") } else { out }
 }
 
 /// JS truthiness of a JSON value.
