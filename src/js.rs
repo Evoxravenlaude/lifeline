@@ -5,6 +5,7 @@
 use chrono::{DateTime, NaiveDate, NaiveDateTime, SecondsFormat, TimeZone, Utc};
 use serde_json::{Map, Value};
 use std::borrow::Cow;
+use std::sync::Arc;
 
 // ---------------------------------------------------------------- numbers
 
@@ -334,13 +335,16 @@ macro_rules! obj {
 /// A JavaScript regular expression, written with the TypeScript source between the slashes, verbatim, and its flags.
 /// Use [`js_re!`] so it compiles once: `js_re!(r"^remind me (.+)$", "i")`.
 ///
-/// Translated for Rust: `\d` `\w` `\s`-style classes keep JS's ASCII meaning, `.` keeps excluding line terminators,
-/// lookahead, lookbehind and backreferences work (fancy-regex), `\/` and other JS-only escapes are accepted.
-/// Indices in [`Caps::index`] are byte offsets into the input (JS gives UTF-16 offsets; identical for ASCII).
+/// Compiled by regress, an ECMAScript regex engine: the JS source is used as written (no translation), with JS's
+/// meaning for `\d` `\w` `\s` `\b`, `.`, case folding, `\p{...}` under `u`, lookaround and backreferences. It
+/// backtracks like V8 and keeps character classes as range sets, so a pattern costs a few KiB however wide its
+/// classes or repeats are (the regex crate unrolled `[\p{L}]{1,40}` into megabytes of automata, and cached lazy-DFA
+/// states per pattern on top). Indices in [`Caps::index`] are byte offsets into the input (JS gives UTF-16 offsets;
+/// identical for ASCII).
 pub struct JsRegex {
     pub source: &'static str,
     pub flags: &'static str,
-    re: fancy_regex::Regex,
+    re: regress::Regex,
     global: bool,
 }
 
@@ -367,14 +371,20 @@ impl JsRegex {
     }
 
     pub fn try_new(source: &'static str, flags: &'static str) -> Result<Self, String> {
-        let pat = translate_js_regex(source, flags);
-        let re = fancy_regex::RegexBuilder::new(&pat).backtrack_limit(2_000_000).build().map_err(|e| e.to_string())?;
-        Ok(JsRegex { source, flags, re, global: flags.contains('g') })
+        Ok(JsRegex { source, flags, re: compile_js_regex(source, flags)?, global: flags.contains('g') })
+    }
+
+    /// The first match at or after byte `start` (lookbehind still sees what's before it, as with `lastIndex`).
+    fn find_at(&self, s: &str, start: usize) -> Option<regress::Match> {
+        if start > s.len() {
+            return None;
+        }
+        self.re.find_from(s, start).next()
     }
 
     /// `re.test(s)`.
     pub fn test(&self, s: &str) -> bool {
-        self.re.is_match(s).unwrap_or(false)
+        self.find_at(s, 0).is_some()
     }
 
     /// `s.match(re)` without the g flag / `re.exec(s)`: the first match with its groups.
@@ -383,19 +393,20 @@ impl JsRegex {
     }
 
     pub fn exec_at(&self, s: &str, start: usize) -> Option<Caps> {
-        let c = self.re.captures_from_pos(s, start).ok()??;
-        Some(Caps::from_fancy(&self.re, &c, s))
+        let m = self.find_at(s, start)?;
+        Some(Caps::new(&m, s, Arc::from(s)))
     }
 
-    /// `[...s.matchAll(re)]` (or every match of a g regex).
+    /// `[...s.matchAll(re)]` (or every match of a g regex). The matches share one copy of the input.
     pub fn match_all(&self, s: &str) -> Vec<Caps> {
         let mut out = Vec::new();
+        let mut input: Option<Arc<str>> = None;
         let mut pos = 0;
         while pos <= s.len() {
-            let Some(c) = self.exec_at(s, pos) else { break };
-            let end = c.index + c.full().len();
-            pos = if end == c.index { next_char_boundary(s, end) } else { end };
-            out.push(c);
+            let Some(m) = self.find_at(s, pos) else { break };
+            let (start, end) = (m.start(), m.end());
+            out.push(Caps::new(&m, s, input.get_or_insert_with(|| Arc::from(s)).clone()));
+            pos = if end == start { next_char_boundary(s, end) } else { end };
         }
         out
     }
@@ -481,9 +492,16 @@ impl JsRegex {
     }
 
     /// The underlying compiled regex, for anything not covered here.
-    pub fn inner(&self) -> &fancy_regex::Regex {
+    pub fn inner(&self) -> &regress::Regex {
         &self.re
     }
+}
+
+/// `new RegExp(source, flags)` for a source known only at run time. `g` and `y` are the caller's business (they
+/// change how matches are iterated, not what matches); the engine reads `i`, `m`, `s`, `u` and `v`.
+/// No step limit, as in V8: for patterns a person typed, use `translate_js_regex` with fancy-regex's backtrack limit.
+pub fn compile_js_regex(source: &str, flags: &str) -> Result<regress::Regex, String> {
+    regress::Regex::with_flags(source, flags).map_err(|e| e.to_string())
 }
 
 fn next_char_boundary(s: &str, i: usize) -> usize {
@@ -501,16 +519,17 @@ pub struct Caps {
     pub groups: Vec<Option<String>>,
     /// Byte offset of the match in `input`.
     pub index: usize,
-    pub input: String,
-    names: Vec<(String, usize)>,
+    /// `m.input`, shared by every match of one search (not copied per match).
+    pub input: Arc<str>,
+    /// `m.groups`: each named group's text (`None` when it didn't take part). Empty when the regex names none.
+    names: Vec<(Box<str>, Option<String>)>,
 }
 
 impl Caps {
-    fn from_fancy(re: &fancy_regex::Regex, c: &fancy_regex::Captures<'_, str>, input: &str) -> Caps {
-        let groups = (0..c.len()).map(|i| c.get(i).map(|m| m.as_str().to_string())).collect();
-        let index = c.get(0).map(|m| m.start()).unwrap_or(0);
-        let names = re.capture_names().enumerate().filter_map(|(i, n)| n.map(|n| (n.to_string(), i))).collect();
-        Caps { groups, index, input: input.to_string(), names }
+    fn new(m: &regress::Match, s: &str, input: Arc<str>) -> Caps {
+        let groups = m.groups().map(|g| g.map(|r| s[r].to_string())).collect();
+        let names = m.named_groups().map(|(n, g)| (n.into(), g.map(|r| s[r].to_string()))).collect();
+        Caps { groups, index: m.start(), input, names }
     }
     /// `m[i]` as `Option<&str>` (`None` = undefined).
     pub fn get(&self, i: usize) -> Option<&str> {
@@ -530,7 +549,7 @@ impl Caps {
     }
     /// `m.groups.name`.
     pub fn name(&self, n: &str) -> Option<&str> {
-        self.names.iter().find(|(k, _)| k == n).and_then(|(_, i)| self.get(*i))
+        self.names.iter().find(|(k, _)| &**k == n).and_then(|(_, v)| v.as_deref())
     }
     pub fn len(&self) -> usize {
         self.groups.len()
@@ -589,10 +608,11 @@ fn expand_js_replacement(rep: &str, c: &Caps) -> String {
     out
 }
 
-/// Rewrites JS regex syntax into fancy-regex syntax with the same meaning.
 /// The characters JS's `\s` matches, written for the inside of a Rust character class.
 const JS_SPACE: &str = r"\t\n\x0B\x0C\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}";
 
+/// Rewrites JS regex syntax into fancy-regex syntax with the same meaning. Only for patterns a person types in
+/// (devtools' regex tester), which need fancy-regex's backtrack limit; the app's own regexes are [`JsRegex`].
 pub fn translate_js_regex(source: &str, flags: &str) -> String {
     let dot_all = flags.contains('s');
     let unicode = flags.contains('u') || flags.contains('v');

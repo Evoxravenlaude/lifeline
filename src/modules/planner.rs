@@ -13,7 +13,6 @@ use crate::base::plugins::{add_capability, add_cues, add_examples, add_rules, ad
 use crate::base::time::parse_when;
 use crate::base::ways::web_address;
 use crate::intent::providers::{complete, provider_name, CompleteOpts, Msg};
-use crate::js::translate_js_regex;
 use crate::policy::engine::propose;
 use crate::prelude::*;
 use base64::Engine as _;
@@ -50,12 +49,12 @@ fn escape_re(s: &str) -> String {
 }
 
 /// `s.replace(new RegExp(source, flags), rep)` for a source built at run time (first match only, no `$` patterns
-/// in `rep`). Compiled through the same JS→Rust translation `js_re!` uses.
+/// in `rep`). Compiled by the same JS engine `js_re!` uses; the source is escaped text, so it can't run away.
 fn replace_dynamic(s: &str, source: &str, flags: &str, rep: &str) -> String {
-    let Ok(re) = fancy_regex::Regex::new(&translate_js_regex(source, flags)) else { return s.to_string() };
+    let Ok(re) = crate::js::compile_js_regex(source, flags) else { return s.to_string() };
     match re.find(s) {
-        Ok(Some(m)) => format!("{}{rep}{}", &s[..m.start()], &s[m.end()..]),
-        _ => s.to_string(),
+        Some(m) => format!("{}{rep}{}", &s[..m.start()], &s[m.end()..]),
+        None => s.to_string(),
     }
 }
 

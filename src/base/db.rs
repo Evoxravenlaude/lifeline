@@ -16,6 +16,7 @@ use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use deadpool_postgres::{Manager, ManagerConfig, Pool, RecyclingMethod};
 use serde_json::{Map, Value};
 use std::error::Error as StdError;
+use std::sync::atomic::{AtomicI64, Ordering as AtomicOrdering};
 use std::sync::Arc;
 use tokio::sync::OnceCell;
 use tokio_postgres::types::{to_sql_checked, Format, FromSql, IsNull, Kind, ToSql, Type};
@@ -487,6 +488,8 @@ fn to_row(r: &tokio_postgres::Row) -> Result<Row> {
 #[derive(Clone)]
 pub struct Db {
     pool: Pool,
+    /// When idle connections were last swept (ms), see [`Db::sweep_idle`].
+    swept: Arc<AtomicI64>,
 }
 
 impl std::fmt::Debug for Db {
@@ -575,12 +578,42 @@ impl Db {
         };
         // node-pg's Pool default: 10 connections.
         let pool = Pool::builder(mgr).max_size(10).build().context("building the database pool")?;
-        Ok(Db { pool })
+        Ok(Db { pool, swept: Arc::new(AtomicI64::new(0)) })
+    }
+
+    /// node-pg closes a client after 10 seconds idle (idleTimeoutMillis); deadpool would keep every connection a
+    /// busy moment opened, each with its TLS session, read buffer and statement cache. Those are closed here, all but
+    /// the freshest: the scheduler asks every 30 seconds, and a new TLS session and login each time would cost more
+    /// traffic and CPU than one open connection holds. Runs from `query` (at most every 10 s, and only when more than
+    /// one connection sits idle), so an idle process has no timer of its own to wake for.
+    fn sweep_idle(&self) {
+        const IDLE: std::time::Duration = std::time::Duration::from_secs(10);
+        if self.pool.status().available <= 1 {
+            return;
+        }
+        let now = crate::js::now_ms();
+        let last = self.swept.load(AtomicOrdering::Relaxed);
+        if now - last < 10_000 || self.swept.compare_exchange(last, now, AtomicOrdering::Relaxed, AtomicOrdering::Relaxed).is_err() {
+            return;
+        }
+        let mut freshest = std::time::Duration::MAX;
+        self.pool.retain(|_, m| {
+            freshest = freshest.min(m.last_used());
+            true
+        });
+        let mut warm = false;
+        self.pool.retain(|_, m| {
+            let idle = m.last_used();
+            let keep = idle < IDLE || (!warm && idle <= freshest + std::time::Duration::from_secs(1));
+            warm |= keep;
+            keep
+        });
     }
 
     /// `db.query(sql, params)`: every row.
     pub async fn query(&self, sql: &str, params: impl AsRef<[P]>) -> Result<Vec<Row>> {
         let params = params.as_ref();
+        self.sweep_idle();
         let client = self.pool.get().await.map_err(|e| anyhow!("database unavailable: {e}"))?;
         if params.is_empty() && is_multi_statement(sql) {
             client.batch_execute(sql).await.map_err(|e| pg_err(e, sql))?;

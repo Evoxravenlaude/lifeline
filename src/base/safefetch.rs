@@ -144,6 +144,7 @@ static PINNED: LazyLock<reqwest::Client> = LazyLock::new(|| {
         .redirect(reqwest::redirect::Policy::none())
         .dns_resolver(Arc::new(SafeResolver))
         .pool_idle_timeout(std::time::Duration::from_secs(30))
+        .tcp_keepalive(std::time::Duration::from_secs(60)) // as base::http: no probes on connections about to be dropped
         .build()
         .expect("safefetch client")
 });

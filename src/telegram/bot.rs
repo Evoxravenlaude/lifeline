@@ -2365,7 +2365,7 @@ impl Bot {
 
     /// deleteWebhook, then poll until shutdown (backs off on 409 while an old container still polls).
     ///
-    /// The loop is @grammyjs/runner's: `getUpdates` with a 30 s long poll, the allowed updates above, `offset` one past
+    /// The loop is @grammyjs/runner's: `getUpdates` with a long poll, the allowed updates above, `offset` one past
     /// the last update seen, and `limit` the room left under 500 updates in hand (1 to 100). Each update runs in its own
     /// task; updates for the same chat wait for the one before (`sequentialize` keyed by chat id, except a Stop on a
     /// draft and a poll vote, which skip the queue). Dropping this future (main's shutdown) stops polling.
@@ -2377,13 +2377,15 @@ impl Bot {
         let room = Arc::new(tokio::sync::Semaphore::new(CONCURRENCY));
         let chains: Arc<Mutex<HashMap<String, (Chain, usize)>>> = Arc::new(Mutex::new(HashMap::new()));
         let mut offset: i64 = 0;
+        let mut told_allowed = false;
         loop {
             // The sink is full: wait for room before asking for more.
             if room.available_permits() == 0 {
                 drop(room.clone().acquire_owned().await?);
             }
             let limit = room.available_permits().clamp(1, 100);
-            let updates = fetch_updates(&sh.api, offset, limit).await?;
+            let updates = fetch_updates(&sh.api, offset, limit, !told_allowed).await?;
+            told_allowed = true;
             if let Some(last) = updates.last().and_then(|u| int(Some(u), "update_id")) {
                 offset = last + 1;
             }
@@ -2440,8 +2442,16 @@ impl Bot {
 /// The runner's update fetcher: retries a failed `getUpdates` after 100 ms, doubling each time, for up to six hours;
 /// a 429 first waits its `retry_after`. A 401 (bad token) ends polling. A 409 (another instance still polling during
 /// a deploy) backs off and retries the same way instead of ending it.
-async fn fetch_updates(api: &Api, offset: i64, limit: usize) -> Result<Vec<Value>> {
-    let args = json!({ "timeout": 30, "allowed_updates": ALLOWED_UPDATES, "offset": offset, "limit": limit });
+///
+/// Idle, this is the bot's only traffic, so it asks as rarely as Telegram allows: a 50 s long poll (the runner used
+/// 30 s; Telegram answers the moment an update arrives either way), and `allowed_updates` only until a call has gone
+/// through, since Telegram keeps the last list it was given when a call leaves it out.
+async fn fetch_updates(api: &Api, offset: i64, limit: usize, with_allowed: bool) -> Result<Vec<Value>> {
+    let args = if with_allowed {
+        json!({ "timeout": 50, "allowed_updates": ALLOWED_UPDATES, "offset": offset, "limit": limit })
+    } else {
+        json!({ "timeout": 50, "offset": offset, "limit": limit })
+    };
     let latest = now_ms() + MAX_RETRY_TIME_MS;
     let mut retry_in: u64 = 100;
     loop {

@@ -32,7 +32,7 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
 croner = "5"
-regex = "1"
+regress = "0.12"
 fancy-regex = "0.21"
 rust_decimal = { version = "1", features = ["db-tokio-postgres"] }
 

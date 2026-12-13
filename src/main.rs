@@ -41,6 +41,12 @@ async fn run() -> Result<()> {
     .collect();
     system_jobs.extend(lifeline::base::plugins::plugin_system_jobs());
     for (kind, cron) in system_jobs {
+        // The Polymarket watcher returns at once when its feature is off, yet it would still be claimed and
+        // rescheduled every two minutes (720 times a day). Park it while off; a boot with the feature on brings it back.
+        if kind == "poll_polymarket" && !config().enable_polymarket_shadow {
+            db.exec("UPDATE jobs SET active=false WHERE kind=$1 AND active AND user_id IS NULL", params![kind.as_str()]).await?;
+            continue;
+        }
         let exists = db.one("SELECT 1 FROM jobs WHERE kind=$1 AND active AND user_id IS NULL", params![kind.as_str()]).await?;
         if exists.is_none() {
             scheduler::schedule(&db, scheduler::NewJob { kind, cron: Some(cron), tz: Some("UTC".into()), ..Default::default() }).await?;

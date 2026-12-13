@@ -49,7 +49,8 @@ directly: `args["text"].as_str()`, `args.get("when").and_then(Value::as_str)`, o
 `throw new Error(msg)` that the user sees becomes `bail!(msg)` with the same text.
 
 **Rules.** Paste the regex source from the TypeScript literal verbatim into a raw string, with the same flags.
-`js_re!` translates JS syntax (`\d`, `\w`, `.`, `\/`, `\uXXXX`, lookbehind) and compiles once:
+`js_re!` compiles it once with regress, an ECMAScript regex engine, so JS syntax and meaning carry over as written
+(`\d`, `\w`, `\b`, `\s`, `.`, `\/`, `\uXXXX`, `\p{...}` under `u`, lookbehind, case folding):
 
 ```rust
 crate::base::plugins::add_rules(vec![
@@ -63,6 +64,10 @@ crate::base::plugins::add_rules(vec![
 `m.full()`, `m.name("n")`. `JsRegex` has `test`, `exec`, `exec_at`, `match_all`, `match_strings`, `replace` (JS
 semantics: first match only unless the `g` flag, `$1`/`$<name>`/`$&` expansion), `replace_with`, `replace_all`,
 `split`. Use `js_re!` for every regex the TypeScript has, even trivial ones, so matching stays identical.
+Don't reach for the `regex` or `fancy-regex` crates for the app's own patterns: they build automata per pattern
+(a bounded repeat of a Unicode class such as `[\p{L}]{1,40}` costs about 2 MB there, a few KiB in regress) and cache
+lazy-DFA states per pattern on top, which is what kept the first Rust build at 70 MB of regexes. fancy-regex is kept
+only for patterns people type (the devtools regex tester), where its backtrack limit matters.
 
 **Objects.** `obj! { "a" => x, "b" => y }` builds a `Map`. An `Option` that is `None` is omitted (JS
 `undefined`); pass `Value::Null` for JS `null`. JSON numbers go through `num(f64)` so `5` stays `5`, not `5.0`.
@@ -129,7 +134,7 @@ brief sections, system jobs, schemas, job kinds and button prefixes that module 
 registry dump. `rules --module` runs each of that module's rules on 3,254 phrases and compares the intent with
 what TypeScript produced. `rules --builtin` covers `intent/rules.ts` itself plus normalise, split-time,
 SPECIFIC, SKIP and the capability questions; `time` covers `core/time.ts` across six zones and four reference
-instants; `regexes` checks the regex translator; `json` checks `js::json_parse` against V8's `JSON.parse`. `--max N` prints
+instants; `regexes` runs every plugin rule regex on every phrase against what JS matched; `json` checks `js::json_parse` against V8's `JSON.parse`. `--max N` prints
 more differences. `parity transcript SCRIPT OUT` runs scripted conversations through the real handler against a
 fresh database; `lifeline-ts/parity/transcript.mts` does the same on the TypeScript side, and
 `parity/compare-transcript.mjs` diffs the two.

@@ -364,7 +364,7 @@ fn time(o: &Opts) -> usize {
     rep.done()
 }
 
-// ---------------------------------------------------------------- the JS regex translator itself
+// ---------------------------------------------------------------- the JS regex engine itself
 
 /// Every TypeScript plugin rule regex, compiled by `JsRegex`, on every phrase: matches exactly where JS matched?
 fn regexes(o: &Opts) -> usize {

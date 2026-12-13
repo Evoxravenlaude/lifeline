@@ -107,7 +107,13 @@ impl Api {
     /// One HTTP round trip: Telegram's JSON answer (`{ ok, result | error_code, description, parameters }`).
     async fn raw(&self, method: &str, payload: &Value, files: &[(String, InputFile)]) -> TgResult<Value> {
         let url = format!("https://api.telegram.org/bot{}/{}", self.token, method);
-        let req = crate::base::http::client().post(&url).timeout(TIMEOUT);
+        // A long poll holds the request open for its `timeout`; 20 s past that, the connection is dead, so ask again
+        // rather than wait out grammY's 500 s (the HTTP client no longer probes idle sockets every 15 s to notice).
+        let limit = match payload.get("timeout").and_then(Value::as_u64) {
+            Some(t) if method == "getUpdates" => StdDuration::from_secs(t + 20),
+            _ => TIMEOUT,
+        };
+        let req = crate::base::http::client().post(&url).timeout(limit);
         let req = if files.is_empty() {
             req.header("content-type", "application/json").body(strip_nulls(payload).to_string())
         } else {

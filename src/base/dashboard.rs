@@ -398,16 +398,24 @@ pub fn section_svg(s: &Section) -> String {
     )
 }
 
-/* Pictures are drawn once per what they say (to the minute): moving back and forth in the menu reuses them. */
+/* Pictures are drawn once per what they say (to the minute): moving back and forth in the menu reuses them.
+   The TypeScript kept the last 300 for good; a picture says the minute it was drawn, so one unseen for ten minutes
+   won't be asked for again, and 32 covers several people paging the menu at once. A miss redraws the same bytes. */
 type Drawing = Shared<BoxFuture<'static, std::result::Result<Arc<Vec<u8>>, String>>>;
-static DRAWN: LazyLock<Mutex<IndexMap<String, Drawing>>> = LazyLock::new(|| Mutex::new(IndexMap::new()));
+static DRAWN: LazyLock<Mutex<IndexMap<String, (std::time::Instant, Drawing)>>> = LazyLock::new(|| Mutex::new(IndexMap::new()));
+const DRAWN_MAX: usize = 32;
+const DRAWN_FOR: std::time::Duration = std::time::Duration::from_secs(600);
 
 async fn memo(svg: String) -> Result<Vec<u8>> {
     let key = hex::encode(Sha1::digest(svg.as_bytes()));
     let fut = {
         let mut g = DRAWN.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(hit) = g.shift_remove(&key) {
-            g.insert(key.clone(), hit.clone());
+        // least recently shown first
+        while g.first().is_some_and(|(_, (at, _))| at.elapsed() > DRAWN_FOR) {
+            g.shift_remove_index(0);
+        }
+        if let Some((_, hit)) = g.shift_remove(&key) {
+            g.insert(key.clone(), (std::time::Instant::now(), hit.clone()));
             hit
         } else {
             let k = key.clone();
@@ -420,8 +428,8 @@ async fn memo(svg: String) -> Result<Vec<u8>> {
             }
             .boxed()
             .shared();
-            g.insert(key, p.clone());
-            if g.len() > 300 {
+            g.insert(key, (std::time::Instant::now(), p.clone()));
+            if g.len() > DRAWN_MAX {
                 g.shift_remove_index(0);
             }
             p

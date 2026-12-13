@@ -6,17 +6,11 @@
 //! applies the light accent of a chosen persona when no model did.
 
 use crate::prelude::*;
-use std::sync::LazyLock;
-
-// `js_re!` can't carry `\p{...}` (its `{` handling escapes the braces), so the two Unicode-property patterns of
-// voice.ts are compiled directly, with the same meaning as the TypeScript `u` regexes.
 
 /// `/[\p{Extended_Pictographic}\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}\u{20E3}]/gu`
-static EMOJI: LazyLock<regex::Regex> = LazyLock::new(|| {
-    regex::Regex::new(r"[\p{Extended_Pictographic}\x{1F000}-\x{1FAFF}\x{2600}-\x{27BF}\x{FE0F}\x{200D}\x{20E3}]").expect("emoji regex")
-});
-/// `/(\p{L})[–](?=\p{L})/gu`
-static LETTER_DASH: LazyLock<fancy_regex::Regex> = LazyLock::new(|| fancy_regex::Regex::new(r"(\p{L})[–](?=\p{L})").expect("letter dash regex"));
+fn emoji() -> &'static JsRegex {
+    js_re!(r"[\p{Extended_Pictographic}\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}\u{20E3}]", "gu")
+}
 const KEEP_EMOJI_VOICES: [&str; 2] = ["hype", "degen"];
 
 #[derive(Debug, Clone, Default)]
@@ -41,7 +35,7 @@ pub fn polish(text: &str, opts: VoiceOpts) -> String {
     // Dashes. A range keeps its meaning ("1–2 min" is "1 to 2 min", never "1, 2 min"); a joined pair keeps a hyphen ("Lagos–Accra");
     // a dash used as a pause becomes a comma.
     t = js_re!(r"(\d)\s*[–—]\s*(?=\d)", "g").replace(&t, "$1 to ");
-    t = LETTER_DASH.replace_all(&t, "$1-").into_owned();
+    t = js_re!(r"(\p{L})[–](?=\p{L})", "gu").replace(&t, "$1-");
     t = js_re!(r"\s*[—–]\s*", "g").replace(&t, ", ");
     t = js_re!(r",\s*,", "g").replace(&t, ",");
     t = js_re!(r",\s*([.!?])", "g").replace(&t, "$1");
@@ -49,10 +43,10 @@ pub fn polish(text: &str, opts: VoiceOpts) -> String {
     t = js_re!(r"^, ", "gm").replace(&t, "");
     // Decorative emoji go, unless the user picked a voice that lives on them. Even then: one, at the end.
     if !KEEP_EMOJI_VOICES.contains(&opts.persona.as_deref().unwrap_or("")) {
-        t = EMOJI.replace_all(&t, "").into_owned();
+        t = emoji().replace(&t, "");
     } else {
-        let found: Vec<String> = EMOJI.find_iter(&t).map(|m| m.as_str().to_string()).collect();
-        t = EMOJI.replace_all(&t, "").into_owned();
+        let found: Vec<String> = emoji().match_strings(&t);
+        t = emoji().replace(&t, "");
         if let Some(first) = found.first() {
             t = format!("{} {first}", trim_end_js(&t));
         }

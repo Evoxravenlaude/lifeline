@@ -154,7 +154,11 @@ pub async fn card_route(State(st): State<AppState>, Path(file): Path<String>, Ra
             Ok(Some(png)) => {
                 let png = Arc::new(png);
                 let mut c = CACHE.lock().unwrap_or_else(|e| e.into_inner());
-                c.insert(id, (now_ms(), png.clone()));
+                // A card older than a minute is never served again (it's redrawn), so it needn't wait for 300 newer
+                // ones to push it out, as it did in the TypeScript.
+                let now = now_ms();
+                c.retain(|_, (at, _)| now - *at <= 60_000);
+                c.insert(id, (now, png.clone()));
                 if c.len() > 300 {
                     c.shift_remove_index(0);
                 }
